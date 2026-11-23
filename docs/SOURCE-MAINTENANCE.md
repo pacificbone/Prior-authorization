@@ -55,9 +55,23 @@ Exit status: 1 if anything is CHANGED, 2 if nothing changed but something was UN
 
 Known gaps today: the six Traditional Medicare (Noridian) web-document records are SKIPPED because they have no file fingerprint. The two HMSA Medicare Advantage records (Prolia and biosimilars; Evenity) now carry HMSA document numbers 203599464 and 203599181, recorded on November 21, 2026 after those directory links matched the registered fingerprints byte for byte, so the weekly check covers them. Two QUEST formulary files (HMSA and UnitedHealthcare Community Plan) have no recorded review date and show as UNDATED.
 
+### `npm run sources:watch` — has the payer posted a new document?
+
+```
+npm run sources:watch
+```
+
+It opens each watched listing page (today: HMAA's prescription plan page) and lists document links that have not been reviewed yet. It downloads and imports nothing.
+
+- **UNCHANGED**: only documents already reviewed are linked.
+- **NEW**: a new document is linked, for example HMAA's January formulary. Read it, update the catalog extract and its dates by hand, then add the new path to `WATCHED_PAGES.known` in `scripts/watch-sources.mjs`.
+- **UNREACHABLE**: the page did not load, or none of the expected links are on it (the page layout may have changed). Open it in a browser.
+
+Exit status: 1 if anything is NEW, 2 if nothing is new but a page was UNREACHABLE, otherwise 0.
+
 ## The weekly automatic check
 
-Every Monday at 17:00 UTC (7:00 a.m. in Hawaiʻi) GitHub runs the [Scheduled checks](../.github/workflows/scheduled-checks.yml) workflow. It runs the syntax check, the full test suite (also with the clock moved 45, 120 and 400 days ahead), `npm run sources:due` and `npm run sources:check`. Anyone with access can also start it from the repository's **Actions** tab: choose **Scheduled checks**, then **Run workflow**.
+Every Monday at 17:00 UTC (7:00 a.m. in Hawaiʻi) GitHub runs the [Scheduled checks](../.github/workflows/scheduled-checks.yml) workflow. It runs the syntax check, the full test suite (also with the clock moved 45, 120 and 400 days ahead), `npm run sources:due`, `npm run sources:check` and `npm run sources:watch`. Anyone with access can also start it from the repository's **Actions** tab: choose **Scheduled checks**, then **Run workflow**.
 
 If anything fails, it opens **one** issue titled **"Scheduled checks need attention"** with both reports pasted in and a link to the run. If that issue is already open, it adds a comment instead of opening another. Work through the items above, then close the issue; the next problem opens a fresh one. Nothing is changed automatically.
 

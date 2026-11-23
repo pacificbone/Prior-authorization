@@ -27,6 +27,17 @@ Reviewed November 6, 2026; last updated November 8, 2026 (HST) with the Traditio
 
 The PDF checksums in `policy-source-checksums.json` identify the public snapshots reviewed. The PDFs themselves are not redistributed. Public sources can change at the same URL; these records are manual extracts, not a background synchronization service.
 
+## HMAA January 2027 formulary (checked 2026-11-22)
+
+HMAA had not posted its January 2027 OptumRx lists on 2026-11-22; its prescription page still linked the July 2026 files, and the January 2026 list was uploaded on 2025-11-14. `npm run sources:watch` (weekly job) reports when new files appear. Until then the catalog extract `HMAA-OPTUMRX-PREMIUM-2026-H2` ends 2026-12-31 and nothing is shown as current for a 2027 service date.
+
+Findings from comparing HMAA's two 2026 lists with Optum Rx's national "Premium Standard Formulary" booklets (three independent row-level comparisons, 102 rows checked on page images):
+
+- **HMAA's list is its own Optum variant, not the national booklet.** PDF title "ORx Premium HPGOO" and back-cover code "P.HPGOO" against "PS" nationally. Front matter, legend, categories and index names match, but each edition differs in 10–14 rows (January 2026: 1,996 rows against 1,997; July 2026: 2,076 against 2,075). Every difference is a brand-versus-generic pair where HMAA keeps the generic at tier 1: Restasis/cyclosporine, Symbicort/Breyna/budesonide-formoterol, Jynarque/tolvaptan, Apriso/mesalamine ER, Onexton/clindamycin-benzoyl peroxide, and (January only) Spiriva HandiHaler/tiotropium. **Do not import the national 2027 booklet as HMAA's list.**
+- **Bone-health, hyaluronate and analgesic rows were identical** between HMAA and the national booklet in both 2026 editions.
+- **National January 2027 booklet, for orientation only** ([booklet](https://business.optum.com/content/dam/noindex-resources/consumers/pdfs/guides/premium-standard-booklet-010127.pdf), SHA-256 `97886ceb598b2fe6c9e756cc146a372b38c067cc0b8f2ef772a70102cccaba85`): unchanged from July 2026 for Prolia and Jubbonti (E, SP), Stoboclo (2; PA; SP; QL), Tymlos (2; PA; SP), alendronate (1; 35/70 mg QL), teriparatide generic pen (1; PA; SP), Durolane, Euflexxa and Gelsyn-3 (2; PA; ++; QL), all other hyaluronates (E), celecoxib (1; QL) and meloxicam tablets (1). New rows: Bildyos (2; PA; SP; QL), Ospomyv (E; SP). Moving to excluded: Naprelan, OxyContin, Hysingla ER, Savella, Horizant. Evenity, zoledronic acid and Enoby are not listed. Optum's news bulletin also reports Jubereq and Osvyrti (denosumab-desu) at Premium tier 2 with PA from 2026-10-01; neither is in the booklet.
+- **Companion documents.** HMAA's January 2026 "Benefit UM Updates" file was byte-identical to Optum's national flyer, so the [national January 2027 flyer](https://business.optum.com/content/dam/noindex-resources/consumers/pdfs/guides/clinical-programs-combined-flyer-010127.pdf) is the likely HMAA file. Optum does not publish the Premium exclusions list nationally.
+
 ## Clinical pathway handling
 
 An authorization policy may accept **any one** of several clinical pathways, while requiring **all** elements within the chosen pathway. The app requires an explicit pathway selection and then constructs only that branch’s checklist. Conditional product-exception criteria are added for the requested drug. Every item still needs an exact source-note passage plus clinician interpretation. No numerical risk score is inferred from text, and no undocumented trial, contraindication, adverse event or absence is invented.

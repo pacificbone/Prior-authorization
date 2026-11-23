@@ -128,10 +128,8 @@ function renderRateEvidence(st,ctx){
     <p class="helper">Requires verified Cloudflare Access and a configured private Cuptomize Worker connection. A missing result does not mean $0 or no coverage.</p>
   </section>`;
 }
-// The planned service date input lives in step 3. Step 6 is rendered by clinical-addendum-panel.mjs, which
-// may still print its own copy: drop that label so id="staff-service-date" appears exactly once.
-const DATE_LABEL=/<label\b[^>]*>(?:(?!<\/label>)[\s\S])*?id="staff-service-date"(?:(?!<\/label>)[\s\S])*<\/label>\s*/;
-export function addendumPanel(state,asOf=policyDay()){return renderClinicalAddendumPanel(state,asOf).replace(DATE_LABEL,'');}
+// The planned service date input lives in step 3 only; step 6 (clinical-addendum-panel.mjs) reads the same state.
+export function addendumPanel(state,asOf=policyDay()){return renderClinicalAddendumPanel(state,asOf);}
 // asOf is the Hawaiʻi policy day; tests pass it so nothing depends on today's date. List expiry is judged at the
 // planned service date when that is later, so a list that lapses before the service is never shown as current.
 export function renderStaffPage(state,{legacy=false,asOf=policyDay()}={}){

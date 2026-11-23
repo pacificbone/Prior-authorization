@@ -142,11 +142,12 @@ npm run matrix:check   # coverage matrix documents match the registries
 npm run lint           # ESLint, zero warnings expected
 npm run sources:due    # payer references and formulary files by review date (offline)
 npm run sources:check  # re-download fingerprinted payer PDFs and compare digests (network; never rewrites the register)
+npm run sources:watch  # look for payer documents not yet reviewed (HMAA formulary editions; network)
 ```
 
 The test suite must not depend on today's date: CI also runs it with the clock shifted (`FAKE_NOW=<iso> node --import ./tests/support/shift-clock.mjs --test tests/*.test.mjs`) and runs the browser suite with the page clock fixed about 45 and 400 days ahead (`PBJ_FAKE_NOW`). A weekly scheduled job runs `sources:due` and `sources:check` and opens an issue on failure; see [source maintenance](docs/SOURCE-MAINTENANCE.md).
 
-For the browser flow, start `node server/local.mjs --port 3088` in another terminal and run `npm run test:browser` (68 addendum print flows plus a staff-workup flow); set `PBJ_PLAYWRIGHT_MODULE` to an installed Playwright entry point when the package is not resolvable from the repository (CI installs `playwright@1.62.1` for this job). Regenerate the coverage matrix with `npm run matrix -- --as-of YYYY-MM-DD` after any registry change and commit the result.
+For the browser flow, start `node server/local.mjs --port 3088` in another terminal and run `npm run test:browser` (68 addendum print flows, a staff-workup flow and a legacy-tools-on flow); set `PBJ_PLAYWRIGHT_MODULE` to an installed Playwright entry point when the package is not resolvable from the repository (CI installs `playwright@1.62.1` for this job). Regenerate the coverage matrix with `npm run matrix -- --as-of YYYY-MM-DD` after any registry change and commit the result.
 
 Tests cover scope isolation, unknown benefits, stale/future/expired/conflicting sources, source-note edits, missing evidence, appeal release blocking, AI quote validation, arbitrary-note rejection, token/origin checks, provider failure handling, encryption tampering, provider transport contracts and gateway identity enforcement. The GitHub Actions workflow runs the same checks without provider credentials.
 

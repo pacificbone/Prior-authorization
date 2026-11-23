@@ -43,8 +43,13 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: npm run --silent sources:check 2>&1 | tee sources-check.txt
+      - id: watch
+        name: New payer documents on watched listing pages (npm run sources:watch)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: npm run --silent sources:watch 2>&1 | tee sources-watch.txt
       - name: Open or update the "Scheduled checks need attention" issue
-        if: ${{ !cancelled() && (failure() || steps.due.outcome == 'failure' || steps.fingerprints.outcome == 'failure') }}
+        if: ${{ !cancelled() && (failure() || steps.due.outcome == 'failure' || steps.fingerprints.outcome == 'failure' || steps.watch.outcome == 'failure') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -55,6 +60,7 @@ jobs:
             - clock-shifted tests: ${{ steps.clock.outcome }}
             - npm run sources:due: ${{ steps.due.outcome }}
             - npm run sources:check: ${{ steps.fingerprints.outcome }}
+            - npm run sources:watch: ${{ steps.watch.outcome }}
         run: |
           title="Scheduled checks need attention"
           show() { echo; echo "### $1"; echo; echo '```'; if [ -s "$2" ]; then head -c 25000 "$2"; else echo "(no output captured; see the run log)"; fi; echo '```'; }
@@ -67,6 +73,7 @@ jobs:
             echo "What each result means and what to do: docs/SOURCE-MAINTENANCE.md. Nothing was changed automatically."
             show "npm run sources:due" sources-due.txt
             show "npm run sources:check" sources-check.txt
+            show "npm run sources:watch" sources-watch.txt
           } > issue-body.md
           number=$(gh issue list --state open --limit 500 --json number,title --jq "map(select(.title == \"$title\")) | first | .number // empty")
           if [ -n "$number" ]; then

@@ -288,3 +288,6 @@
 .payer-evidence-entry summary .review-badge{font-weight:600}
 .review-flag{color:#94621c;font-weight:600}
 @media(max-width:650px){.review-badge{font-size:11px;margin:4px 0 0 0;display:inline-block}}
+/* Step 6: subsections need air above their headings, and summaries match the panel's text size. */
+#staff-clinical-addendum .panel-content>section{margin-top:22px}#staff-clinical-addendum .panel-content h3{margin:22px 0 8px}#staff-clinical-addendum .panel-content>section>h3:first-child{margin-top:0}
+#staff-clinical-addendum summary{font-size:13px;line-height:1.5}
