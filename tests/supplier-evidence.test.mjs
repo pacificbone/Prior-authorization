@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {supplierProduct,shapeSupplierEvidence,quoteDateStatus} from '../shared/supplier-evidence.mjs';
+import {createSupplierEvidenceBridge} from '../server/supplier-evidence.mjs';
+import {renderSupplierEvidence} from '../public/supplier-evidence-panel.mjs';
+const product='Prolia (denosumab)',templateId='bone-prolia';
+const q={id:'synthetic-quote',product,vendor:'Synthetic supplier',sourceLabel:'Synthetic quote',costPerDose:185.25,minimumOrderDoses:1,receivedAt:'2026-11-01',effectiveDate:'2026-11-01',validThrough:'2026-12-31'};
+const result={status:'supplier-quote-evidence-only',product,quotes:[q],patientQuoteReady:false,applyAutomatically:false,orderingAllowed:false};
+const request=(body={templateId},origin='https://app.example')=>new Request('https://app.example/api/staff/supplier-quotes',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+const secret='synthetic-secret-at-least-thirty-two-chars';
+const handler=createSupplierEvidenceBridge({verify:async()=>({configured:true,verified:true})});
+const env={CUP_PRICE_BRIDGE_TOKEN:secret,CUP_PRICE_SERVICE:{fetch:async r=>{assert.deepEqual(await r.json(),{product});assert.equal(r.headers.get('X-PBJ-Staff-Bridge'),secret);return Response.json(result);}}};
+test('brand mapping never substitutes shared HCPCS or grouped quote products',()=>{assert.equal(supplierProduct(templateId),product);assert.equal(supplierProduct('gel-synvisc-one'),'Synvisc-One');for(const id of ['gel-hyalgan','gel-supartz','gel-visco-3','constructor','unknown'])assert.equal(supplierProduct(id),null);});
+test('quote scope and date validation fail closed',()=>{assert.throws(()=>shapeSupplierEvidence({...result,product:'Other'},product));assert.throws(()=>shapeSupplierEvidence({...result,orderingAllowed:true},product));assert.equal(shapeSupplierEvidence({...result,quotes:[{...q,costPerDose:0},{...q,product:'Other'},{...q,private:'secret'}]},product).quotes.length,1);assert.equal(shapeSupplierEvidence({...result,quotes:[{...q,private:'secret'}]},product).quotes[0].private,undefined);assert.match(quoteDateStatus(q,'2027-01-01'),/Outside/);assert.match(quoteDateStatus({...q,validThrough:null},'2026-12-01'),/not documented/);});
+test('bridge requires verified staff, same origin, strong secret and exact non-patient input',async()=>{assert.equal((await handler(request(),env)).status,200);assert.equal((await handler(request({templateId,memberId:'123'}),env)).status,400);assert.equal((await handler(request({templateId},'https://evil.example'),env)).status,403);assert.equal((await handler(request(),{})).status,503);assert.equal((await createSupplierEvidenceBridge({verify:async()=>({configured:true,verified:false})})(request(),env)).status,403);});
+test('supplier panel renders escaped evidence and does not clear ordering',()=>{const html=renderSupplierEvidence({id:templateId},{serviceDate:'2027-01-01',serviceDateSource:'entered',supplierLookup:{templateId,result:{...result,quotes:[{...q,vendor:'<script>'}]}}});assert.match(html,/185.25/);assert.match(html,/Outside quote validity/);assert.match(html,/ordering remain blocked/);assert.doesNotMatch(html,/<script>/);});

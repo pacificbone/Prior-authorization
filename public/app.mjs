@@ -196,6 +196,7 @@ function resetStaffPrice({keepClinical=false}={}){
   st.costUnavailable='';
   st.rateCode='';
   st.rateLookup={result:null,error:'',busy:false};
+  st.supplierLookup=null;
   const ctx=staffContext(st);
   st.docs={};
   st.lookup={sourceId:null,term:'',busy:false,result:null,error:''};
@@ -443,6 +444,21 @@ document.addEventListener('click',async event=>{
     return;
   }
   if(action==='coverage'){setPage('coverage');return;}
+  if(action==='staff-load-supplier-quotes'){
+    if(state.locked||state.page!=='workup')return;
+    const st=state.staff,templateId=$('#staff-supplier-evidence [data-template-id]')?.dataset.templateId;
+    if(!templateId)return;
+    const lookup={templateId,busy:true,result:null,error:''};st.supplierLookup=lookup;renderStaff();
+    try{
+      const response=await appFetch('/api/staff/supplier-quotes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({templateId}),credentials:'same-origin',cache:'no-store'});
+      const result=await response.json();
+      if(state.locked||state.staff!==st||st.supplierLookup!==lookup)return;
+      if(!response.ok)throw Error('Protected supplier quote evidence is unavailable.');
+      if(result.status!=='supplier-quote-evidence-only'||result.patientQuoteReady!==false||result.applyAutomatically!==false||result.orderingAllowed!==false||!Array.isArray(result.quotes))throw Error('Invalid supplier evidence.');
+      st.supplierLookup={templateId,busy:false,result,error:''};
+    }catch{if(state.locked||state.staff!==st||st.supplierLookup!==lookup)return;st.supplierLookup={templateId,busy:false,result:null,error:'Protected supplier quote evidence is unavailable.'};}
+    if(state.page==='workup')renderStaff();return;
+  }
   if(action==='staff-load-rates'){
     const st=state.staff;
     const code=$('#staff-rate-code')?.value||'';
@@ -612,7 +628,7 @@ document.addEventListener('change',event=>{
     if(state.locked||state.page!=='worklist')return;
     try{if(target.id==='worklist-filter'){if(Object.hasOwn(WORKLIST_FILTERS,target.value))state.worklistFilter=target.value;}else state.worklist=assignWorklistOwner(state.worklist,target.dataset.worklistOwner,target.value);renderWorklist();}catch(error){toast(error.message);}return;
   }
-  if(target.id==='staff-clinical-template'){state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
+  if(target.id==='staff-clinical-template'){state.staff.supplierLookup=null;state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
   if(target.id==='staff-service-date'){
     const st=state.staff,source=target.value?'entered':'';
     if(st.serviceDate===target.value&&st.serviceDateSource===source)return;
@@ -682,6 +698,7 @@ document.addEventListener('change',event=>{
       if(key==='facilityId'||key==='network'){
         state.aiEpoch++;
         state.staff.rateLookup={result:null,error:'',busy:false};
+        state.staff.supplierLookup=null;
         candidate.items=candidate.items.map(line=>({...line,allowed:null,source:'unverified'}));
         candidate.coverage='unverified';
         candidate.deductibleRemaining=null;candidate.oopRemaining=null;

@@ -63,3 +63,7 @@ These steps require the actual Cloudflare account and security configuration; a 
 **Private Cuptomize:** `scripts/build-staff-price-index.mjs`, `worker/private-data/staff-rate-evidence.json` (regenerated during build), `worker/staffPriceApi.ts`, `tests/staffPriceApi.test.ts`.
 
 The current trial is appropriate only for inspecting public pricing data and modeling fictional examples. **Do not use it to quote an individual patient or submit real authorizations.**
+
+## Protected supplier quote evidence (November 27, 2026)
+
+The step-6 financial review can request one exact mapped medication brand through `POST /api/staff/supplier-quotes`. The verified same-origin staff request contains only a public clinical template ID. The existing service binding forwards only the exact catalog product to Cuptomize's `/api/staff-procurement/quotes`, with a matching secret of at least 32 characters. Deploy the Cuptomize bridge first. Quotes are reference-only, not patient data, reimbursement, financial clearance or ordering. The shared Hyalgan/Supartz/Visco-3 entry is intentionally unmapped because the brand is ambiguous. Unknown dates and expired quotes remain flagged; no prices are automatically selected or copied. Actual package, freight, wastage, contract, dose and authorization verification remain necessary. The staff browser does not persist quote results; lock and scope changes discard them. Production credentials and live end-to-end validation remain outstanding.
