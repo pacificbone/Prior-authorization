@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createAspEvidenceBridge} from '../server/asp-evidence.mjs';
+const q={code:'J0897',quarter:'2026Q4'};
+const req=(body=q)=>new Request('https://example.com/api/staff/asp',{method:'POST',headers:{Origin:'https://example.com','Content-Type':'application/json'},body:JSON.stringify(body)});
+const evidence={...q,paymentLimitPerBillingUnit:10,source:'Synthetic fixture',status:'published-limit-only',historicalBillingUnitVerified:false,administrationAllowed:null,coverageVerified:false,patientQuoteReady:false,applyAutomatically:false,orderingAllowed:false};
+const env={CUP_PRICE_BRIDGE_TOKEN:'x'.repeat(40),CUP_PRICE_SERVICE:{fetch:async()=>Response.json(evidence)}};
+const handler=createAspEvidenceBridge({verify:async()=>({configured:true,verified:true})});
+test('ASP bridge returns only scoped evidence',async()=>{const r=await handler(req(),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),evidence);});
+test('ASP bridge rejects additional fields and unauthorized staff',async()=>{assert.equal((await handler(req({...q,extra:true}),env)).status,400);assert.equal((await createAspEvidenceBridge({verify:async()=>({configured:true,verified:false})})(req(),env)).status,403);});
+test('ASP bridge rejects mismatched quarter',async()=>{assert.equal((await handler(req(),{...env,CUP_PRICE_SERVICE:{fetch:async()=>Response.json({...evidence,quarter:'2026Q3'})}})).status,503);});

@@ -5,6 +5,7 @@ import {applyPolicyPathway} from '../shared/domain.mjs';
 import {aiConfiguration,extractEvidence} from './ai.mjs';
 import {handleStaffRateRequest,pricingBridgeConfigured} from './pricing.mjs';
 import {accessConfigured} from './access.mjs';
+import {handleAspEvidenceRequest} from './asp-evidence.mjs';
 import {handleSupplierEvidenceRequest} from './supplier-evidence.mjs';
 import {json,logFailure,readBoundedJson,secureResponse,tokenMatches} from './security.mjs';
 // Trial rate limiting is per process/isolate, not a production distributed control.
@@ -17,6 +18,7 @@ export function createApi({fetcher=fetch,now=()=>Date.now()}={}) {
     const reply=(data,status=200)=>secureResponse(json(data,status),request.url);
     // Unauthenticated: expose only what the client renders, never configuration detail.
     if(url.pathname==='/api/status'&&request.method==='GET'){const {provider,configured}=aiConfiguration(env);return reply({provider,configured,accessConfigured:accessConfigured(env),accessRequired:env.REQUIRE_ACCESS==='true',pricingBridgeConfigured:pricingBridgeConfigured(env),mode:'synthetic-only',phiRelease:'blocked'});}
+    if(url.pathname==='/api/staff/asp')return secureResponse(await handleAspEvidenceRequest(request,env),request.url);
     if(url.pathname==='/api/staff/supplier-quotes')return secureResponse(await handleSupplierEvidenceRequest(request,env),request.url);
     if(url.pathname==='/api/staff/rates')
       return secureResponse(await handleStaffRateRequest(request,env),request.url);
