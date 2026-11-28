@@ -15,6 +15,8 @@ import {renderSourcesPage,sourcesNavBadge} from './sources-page.mjs';
 import {sourcesDueReport} from '/shared/sources-due.mjs';
 import {policyDay} from '/shared/plan-adoption.mjs';
 import {keragonBuildPrompt} from '/shared/keragon-pa.mjs';
+import {createWorklist,advanceWorklist,assignWorklistOwner,WORKLIST_FILTERS} from '/shared/authorization-worklist.mjs';
+import {renderAuthorizationWorklist} from './authorization-worklist-page.mjs';
 
 const $=(s,root=document)=>root.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -47,11 +49,11 @@ const options=(values,current)=>values.map(v=>`<option value="${esc(v)}" ${v===c
 const LEGACY=document.querySelector('meta[name="pbj-legacy-tools"]')?.content==='on';
 const LEGACY_PAGES=new Set(['authorization']);
 const LEGACY_ACTIONS=new Set(['sample','authorization','ai','save','save-browser','restore-file','restore-browser','delete-browser']);
-const nav=[['workup','Staff workup','file'],['sources','Sources due','clock'],['formulary','Formulary explorer','grid'],['coverage','Hawaiʻi coverage','book'],['procedures','Orthopedic procedures','file'],['costs','Patient costs','pill'],['authorization','Authorization letters','file'],['policies','Policy library','book'],['security','Security & connection','shield']];
+const nav=[['workup','Staff workup','file'],['worklist','PA worklist','check'],['sources','Sources due','clock'],['formulary','Formulary explorer','grid'],['coverage','Hawaiʻi coverage','book'],['procedures','Orthopedic procedures','file'],['costs','Patient costs','pill'],['authorization','Authorization letters','file'],['policies','Policy library','book'],['security','Security & connection','shield']];
 const pageAllowed=page=>nav.some(n=>n[0]===page)&&(LEGACY||!LEGACY_PAGES.has(page));
 const ERROR_TOAST='Something went wrong. Reload the page; nothing was sent anywhere.';
 const newStaff=(over={})=>({payer:'',planId:'',year:staffDefaultYear(),serviceId:'',benefit:'Medical',requestType:'Initial',setting:'Office',gelProductId:'',guidance:'without-ultrasound',search:'',docs:{},cost:null,serviceDate:'',serviceDateSource:'',clinicalTemplateId:'',lookup:{sourceId:null,term:'',busy:false,result:null,error:''},...over});
-const state={page:'workup',staff:newStaff(),version:null,costCategory:'arthroplasty',cost:newCostCase(),orthoCategory:'injections',ortho:defaultOrthoCase(),coverage:{program:'all',payer:'all',query:'',drug:''},compareVisible:false,publicLookup:{sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''},scope:{...defaultScope},drugId:'evenity',search:'',case:blankCase(),custom:[],events:[],draft:'',review:{facts:false,scope:false},locked:false,token:'',connection:{configured:false,provider:'none'},aiBusy:false,aiEpoch:0,vaultMode:'save',vaultEnvelope:null};
+const state={page:'workup',staff:newStaff(),worklist:createWorklist(),worklistFilter:'all',version:null,costCategory:'arthroplasty',cost:newCostCase(),orthoCategory:'injections',ortho:defaultOrthoCase(),coverage:{program:'all',payer:'all',query:'',drug:''},compareVisible:false,publicLookup:{sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''},scope:{...defaultScope},drugId:'evenity',search:'',case:blankCase(),custom:[],events:[],draft:'',review:{facts:false,scope:false},locked:false,token:'',connection:{configured:false,provider:'none'},aiBusy:false,aiEpoch:0,vaultMode:'save',vaultEnvelope:null};
 let toastTimer,idleTimer;
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),6000);}
 // Every app fetch goes through here. Only the Worker's Access-gate replies (marked X-PBJ-Gate) are toasted; a route's
@@ -76,7 +78,7 @@ function scopeMarkup(){
 }
 function renderNav(){
   const due=dueBadge();
-  $('#navigation').innerHTML=nav.filter(([id])=>['workup','sources','security'].includes(id)).map(([id,label,glyph])=>`<button class="nav-item ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(glyph)}<span>${label}</span>${id==='policies'?`<span class="count">${policies.length+state.custom.length}</span>`:''}${id==='sources'&&due?`<span class="count alert" title="${due} overdue or due within 30 days" aria-label="${due} overdue or due soon">${due}</span>`:''}</button>`).join('');
+  $('#navigation').innerHTML=nav.filter(([id])=>['workup','worklist','sources','security'].includes(id)).map(([id,label,glyph])=>`<button class="nav-item ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(glyph)}<span>${label}</span>${id==='policies'?`<span class="count">${policies.length+state.custom.length}</span>`:''}${id==='sources'&&due?`<span class="count alert" title="${due} overdue or due within 30 days" aria-label="${due} overdue or due soon">${due}</span>`:''}</button>`).join('');
   $('#breadcrumb').textContent=nav.find(n=>n[0]===state.page)?.[1]||'Workspace';
   $('#lock').innerHTML=icon('lock');$('#trial-icon').innerHTML=icon('shield');
 }
@@ -87,11 +89,12 @@ function render(){
   if(!pageAllowed(state.page))state.page='workup';
   renderNav();
   if(state.locked){$('#page').innerHTML=LEGACY?`<div class="panel lock-screen">${icon('lock')}<h2>Your session is locked.</h2><p>Working notes, draft text and the connection token have been cleared from the active workspace. The staff workup (insurer, plan, service, entered amounts and checkmarks) is never saved and cannot be restored; the encrypted workspace covers only the legacy authorization case and custom sources. Start a new session and re-enter the selections.</p><div class="local-buttons"><button class="button primary" data-action="new-session">Start new session</button><button class="button secondary" data-action="restore-file">${icon('download')} Restore file</button></div></div>`
-    :`<div class="panel lock-screen">${icon('lock')}<h2>Your session is locked.</h2><p>The staff workup (insurer, plan, service, dates, entered amounts and checkmarks) has been cleared from this browser tab. It is never saved and cannot be restored. Start a new session and re-enter the selections.</p><div class="local-buttons"><button class="button primary" data-action="new-session">Start new session</button></div></div>`;return;}
-  ({workup:renderStaff,sources:renderSources,formulary:renderExplorer,coverage:renderCoverage,procedures:renderOrthopedics,costs:renderCosts,authorization:renderAuthorization,policies:renderPolicies,security:renderSecurity}[state.page]||renderStaff)();
+    :`<div class="panel lock-screen">${icon('lock')}<h2>Your session is locked.</h2><p>The staff workup (insurer, plan, service, dates, entered amounts and checkmarks) and fictional worklist changes have been cleared from this browser tab. It is never saved and cannot be restored. Start a new session and re-enter the selections.</p><div class="local-buttons"><button class="button primary" data-action="new-session">Start new session</button></div></div>`;return;}
+  ({workup:renderStaff,worklist:renderWorklist,sources:renderSources,formulary:renderExplorer,coverage:renderCoverage,procedures:renderOrthopedics,costs:renderCosts,authorization:renderAuthorization,policies:renderPolicies,security:renderSecurity}[state.page]||renderStaff)();
 }
 // A hidden or unknown page (for example #authorization with legacy tools off) falls back to the staff workup.
 function setPage(page){state.page=pageAllowed(page)?page:'workup';history.replaceState(null,'',`#${state.page}`);render();window.scrollTo({top:0});}
+function renderWorklist(){$('#page').innerHTML=renderAuthorizationWorklist(state.worklist,state.worklistFilter);}
 function renderSources(){$('#page').innerHTML=renderSourcesPage(sourcesDueReport());}
 function drugStatus(drug){
   const f=formularyResult(state.scope,drug.id,state.custom);
@@ -292,7 +295,7 @@ async function runAi(){
   finally{state.aiBusy=false;if(state.page==='authorization'&&!state.locked)renderAuthorization();}
 }
 function lockSession(){
-  state.aiEpoch++;state.case=blankCase();state.scope={...defaultScope};state.drugId='evenity';state.custom=[];state.draft='';state.token='';state.events=[];state.review={facts:false,scope:false};state.search='';state.staff=newStaff();state.costCategory='arthroplasty';state.cost=newCostCase();state.orthoCategory='injections';state.ortho=defaultOrthoCase();state.coverage={program:'all',payer:'all',query:'',drug:''};state.publicLookup={sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''};state.locked=true;state.vaultEnvelope=null;
+  state.aiEpoch++;state.case=blankCase();state.scope={...defaultScope};state.drugId='evenity';state.custom=[];state.draft='';state.token='';state.events=[];state.review={facts:false,scope:false};state.search='';state.staff=newStaff();state.worklist={syntheticOnly:true,cases:[],nextId:1};state.worklistFilter='all';state.costCategory='arthroplasty';state.cost=newCostCase();state.orthoCategory='injections';state.ortho=defaultOrthoCase();state.coverage={program:'all',payer:'all',query:'',drug:''};state.publicLookup={sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''};state.locked=true;state.vaultEnvelope=null;
   $('#vault-passphrase').value='';$('#vault-confirm').value='';$('#vault-dialog').close();$('#source-dialog')?.close();$('#source-form')?.reset();$('#print-region').textContent='';render();
 }
 function resetIdle(){clearTimeout(idleTimer);if(!state.locked)idleTimer=setTimeout(()=>{lockSession();toast('Session locked after 10 minutes without interaction.');},10*60*1000);}
@@ -396,6 +399,10 @@ document.addEventListener('click',async event=>{
   const remove=event.target.closest('[data-remove-policy]');if(remove){state.custom=state.custom.filter(p=>p.id!==remove.dataset.removePolicy);invalidate();log('Custom public source removed');render();return;}
   const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
   const action=button.dataset.action;
+  if(action==='worklist-reset'||action==='worklist-advance'){
+    if(state.locked||state.page!=='worklist')return;
+    try{state.worklist=action==='worklist-reset'?createWorklist():advanceWorklist(state.worklist,button.dataset.caseId,button.dataset.transition);state.worklistFilter=action==='worklist-reset'?'all':state.worklistFilter;renderWorklist();toast('Fictional worklist updated. No payer action taken.');}catch(error){toast(error.message);}return;
+  }
   // Legacy actions do nothing (or return to the staff workup) unless the legacy-tools meta is 'on'.
   if(!LEGACY&&LEGACY_ACTIONS.has(action)){if(action==='sample'||action==='authorization')setPage('workup');return;}
   if(action==='staff-print-verification'){
@@ -515,7 +522,7 @@ document.addEventListener('click',async event=>{
   if(action==='coverage-to-lookup'){state.publicLookup={sourceId:button.dataset.sourceId||PUBLISHED_FORMULARIES[0].id,term:state.coverage.drug,busy:false,result:null,error:''};setPage('formulary');if(state.publicLookup.term.trim().length>=2)await runPublicFormularyLookup();return;}
   if(action==='sample'){loadSample();return;}
   if(action==='authorization'){setPage('authorization');return;}
-  if(action==='new-session'){state.locked=false;resetIdle();setPage('workup');return;}
+  if(action==='new-session'){state.locked=false;state.worklist=createWorklist();state.worklistFilter='all';resetIdle();setPage('workup');return;}
   if(action==='staff-sample'){loadStaffSample();return;}
   if(action==='add-source'){openSourceDialog();return;}
   if(action==='save'||action==='save-browser'){openVault(action==='save-browser'?'browser':'save');return;}
@@ -568,6 +575,10 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
+  if(target.id==='worklist-filter'||target.dataset.worklistOwner){
+    if(state.locked||state.page!=='worklist')return;
+    try{if(target.id==='worklist-filter'){if(Object.hasOwn(WORKLIST_FILTERS,target.value))state.worklistFilter=target.value;}else state.worklist=assignWorklistOwner(state.worklist,target.dataset.worklistOwner,target.value);renderWorklist();}catch(error){toast(error.message);}return;
+  }
   if(target.id==='staff-clinical-template'){state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
   if(target.id==='staff-service-date'){
     const st=state.staff,source=target.value?'entered':'';

@@ -33,6 +33,7 @@ try{
  assert.equal(await page.locator('meta[name="pbj-legacy-tools"]').getAttribute('content'),'off');
  const navLabels=(await page.locator('#navigation .nav-item').allTextContents()).map(x=>x.trim());
  assert.ok(navLabels.some(x=>x.startsWith('Sources due')),JSON.stringify(navLabels));
+ assert.ok(navLabels.some(x=>x.startsWith('PA worklist')),JSON.stringify(navLabels));
  assert.ok(!navLabels.some(x=>/Authorization letters/.test(x)),JSON.stringify(navLabels));
  assert.equal(await page.locator('[data-page="authorization"],[data-action="authorization"],[data-action="sample"],[data-action="save"],[data-action="restore-file"]').count(),0);
  // Footer build stamp from /version.json.
@@ -104,6 +105,26 @@ try{
  await page.click('[data-action="staff-cost-export"]');
  assert.match((await download).suggestedFilename(),/^pbj-synthetic-patient-costs-/);
  await toastIs(page,/Conditional scenario worksheet downloaded/);
+ // Fictional worklist uses fixed examples, bounded PT visits, explicit renewal and no network writes.
+ await page.click('#navigation [data-page="worklist"]');
+ await page.locator('#authorization-worklist').waitFor();
+ assert.match(await page.locator('#page').textContent(),/Synthetic training only/);
+ await page.selectOption('#worklist-filter','pt');
+ assert.match(await page.locator('#worklist-count').textContent(),/2 of 8/);
+ const pt=page.locator('[data-worklist-case="DEMO-005"]');
+ await pt.locator('[data-transition="visit"]').click();
+ assert.match(await pt.textContent(),/1 of 12 visits remaining/);
+ await pt.locator('[data-transition="visit"]').click();
+ assert.match(await pt.textContent(),/0 of 12 visits remaining/);
+ assert.equal(await pt.locator('[data-transition="visit"]').count(),0);
+ await pt.locator('[data-transition="renew"]').click();
+ assert.match(await page.locator('[data-worklist-case="DEMO-009"]').textContent(),/Renewal of DEMO-005/);
+ assert.match(await page.locator('[data-worklist-case="DEMO-009"]').textContent(),/No fictional visit allowance/);
+ await page.selectOption('[data-worklist-owner="DEMO-009"]','Authorization team');
+ assert.equal(await page.locator('[data-worklist-owner="DEMO-009"]').inputValue(),'Authorization team');
+ await page.click('[data-action="worklist-reset"]');
+ assert.match(await page.locator('#worklist-count').textContent(),/8 of 8/);
+ assert.equal(await page.locator('[data-worklist-case="DEMO-009"]').count(),0);
  // Sources due: four groups, totals and the nav badge agree with the shared report for the same policy day.
  await page.click('#navigation [data-page="sources"]');
  const report=sourcesDueReport({asOf:policyDay});
@@ -125,10 +146,12 @@ try{
  assert.equal(await noPageScroll(page),true,'security @390');
  await page.click('#navigation [data-page="sources"]');
  assert.equal(await noPageScroll(page),true,'sources @390');
+ await page.click('#navigation [data-page="worklist"]');
+ assert.equal(await noPageScroll(page),true,'worklist @390');
  await page.click('#navigation [data-page="workup"]');
  assert.equal(await page.locator('#staff-glance').isVisible(),true);
  assert.equal(await noPageScroll(page),true,'workup @390');
- // The three nav items wrap instead of pushing "Security & connection" off-screen.
+ // The nav items wrap instead of pushing "Security & connection" off-screen.
  assert.equal(await page.locator('#navigation').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'nav @390');
  const navRight=await page.locator('#navigation [data-page="security"]').evaluate(el=>el.getBoundingClientRect().right);
  assert.ok(navRight<=390,'security nav item fits @390');

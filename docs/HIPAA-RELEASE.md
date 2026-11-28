@@ -48,3 +48,5 @@ The private pricing bridge's Access validation now enforces a signed subject, st
 `shared/release-boundary.mjs` explicitly reports production controls as blocked. The status API cannot be used to enable PHI; changing environment flags does not grant release. The build rejects attempts to enable patient-data flags or a production/clinical deployment mode, and CI verifies that rejection. The ordinary synthetic build remains available. No patient ingestion, protected clinical store or durable audit service was added.
 
 The outstanding production requirements above still apply. The evidence needed to resolve them is detailed in [the payer verification follow-up](PAYER-VERIFICATION-FOLLOWUP-2026-11-07.md).
+
+The PA worklist is a training simulator limited to bundled fictional cases, fixed role selections and enumerated transitions. It does not accept real identifiers, patient information or payer documents. Worklist state is volatile tab memory, cleared on lock/reload, and not included in the legacy vault or any request. Fictional decisions and activity history are not real authorizations or a compliant audit trail.
