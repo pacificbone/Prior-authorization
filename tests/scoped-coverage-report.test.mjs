@@ -19,7 +19,11 @@ test('2026 live formulary cannot be borrowed into 2027',()=>{
  assert.notEqual(future.formulary.state,'live-source');
  assert.ok(future.plans.every(p=>p.exactPlanId===null));
  assert.match(future.sourceEditionWarning,/Prior-edition/);
- assert.ok(r27.rows.every(c=>!(c.payer==='ʻOhana / Wellcare'&&c.line==='QUEST / Medicaid')));
+ // The terminated QUEST product must disappear; the separate CCS administrator reference remains.
+ assert.ok(r27.rows.every(c=>!c.plans.some(p=>p.id==='ohana-quest')));
+ const ccs=r27.rows.filter(c=>c.payer==='ʻOhana / Wellcare'&&c.line==='QUEST / Medicaid');
+ assert.ok(ccs.length>0);
+ assert.ok(ccs.every(c=>c.plans.every(p=>p.id==='ohana-ccs')&&c.exactPlanAdoption==='not verified'));
 });
 test('drug research benefits are independent and cannot verify member or setting',()=>{
  const medical=cell(r26,'HMSA','Commercial','prolia','Medical');
