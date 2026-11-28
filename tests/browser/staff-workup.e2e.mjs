@@ -102,6 +102,10 @@ try{
  assert.match((await download).suggestedFilename(),/^pbj-synthetic-auth-documentation-\d{4}-\d{2}-\d{2}\.txt$/);
  await toastIs(page,/Authorization documentation template exported/);
  download=page.waitForEvent('download');
+ await page.click('[data-action="staff-download-submission"]');
+ assert.match((await download).suggestedFilename(),/^pbj-synthetic-submission-packet-/);
+ await toastIs(page,/Blank submission packet downloaded/);
+ download=page.waitForEvent('download');
  await page.click('[data-action="staff-cost-export"]');
  assert.match((await download).suggestedFilename(),/^pbj-synthetic-patient-costs-/);
  await toastIs(page,/Conditional scenario worksheet downloaded/);
@@ -122,6 +126,17 @@ try{
  assert.match(await page.locator('[data-worklist-case="DEMO-009"]').textContent(),/No fictional visit allowance/);
  await page.selectOption('[data-worklist-owner="DEMO-009"]','Authorization team');
  assert.equal(await page.locator('[data-worklist-owner="DEMO-009"]').inputValue(),'Authorization team');
+ await page.selectOption('#worklist-filter','denials');
+ const denial=page.locator('[data-worklist-case="DEMO-004"]');
+ assert.match(await denial.textContent(),/Step therapy or preferred-product exception/);
+ await page.selectOption('[data-worklist-denial="DEMO-004"]','unknown');
+ assert.equal(await denial.locator('[data-transition="appeal"]').count(),0);
+ await page.selectOption('[data-worklist-denial="DEMO-004"]','coding-scope');
+ assert.match(await denial.textContent(),/Compare original request and denial/);
+ assert.equal(await denial.locator('[data-transition="appeal"]').count(),1);
+ let appealDownload=page.waitForEvent('download');
+ await denial.locator('[data-action="worklist-download-appeal"]').click();
+ assert.match((await appealDownload).suggestedFilename(),/^pbj-synthetic-appeal-review-DEMO-004\.txt$/);
  await page.click('[data-action="worklist-reset"]');
  assert.match(await page.locator('#worklist-count').textContent(),/8 of 8/);
  assert.equal(await page.locator('[data-worklist-case="DEMO-009"]').count(),0);

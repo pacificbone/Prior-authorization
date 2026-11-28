@@ -1,6 +1,7 @@
 // Fixed fictional workflow scenarios. Not an EHR or payer connection.
 // No free text, real identifiers, custom records, persistence or network operations.
 import {policyDay,validPolicyDate} from './plan-adoption.mjs';
+import {DENIAL_REASONS} from './authorization-appeals.mjs';
 export const WORKLIST_STATUS=Object.freeze({
  'new':'New request','missing-records':'Missing documentation','ready':'Ready for staff review','submitted':'Submitted (simulated)','pending':'Payer review (simulated)','denied':'Denied (simulated)','appeal-pending':'Appeal pending (simulated)','approved':'Approved (simulated)','no-pa':'PA not required (simulated)','cancelled':'Cancelled','completed':'Completed'
 });
@@ -24,18 +25,18 @@ const scenarios=Object.freeze([
  {service:'Primary total knee arthroplasty',payer:'HMSA',plan:'Fictional employer plan',site:'Hospital outpatient',kind:'procedure',owner:'Authorization team',status:'missing-records',scheduled:14,followUp:1},
  {service:'Revision total hip arthroplasty',payer:'UnitedHealthcare',plan:'Fictional commercial plan',site:'Hospital inpatient',kind:'procedure',owner:'Authorization team',status:'pending',scheduled:10,followUp:-1},
  {service:'Prolia injection',payer:'HMSA',plan:'Fictional Medicare Advantage plan',site:'Office',kind:'drug',owner:'Clinical team',status:'approved',scheduled:3,start:-20,end:5},
- {service:'Knee viscosupplementation',payer:'HMAA',plan:'Fictional employer plan',site:'Office',kind:'drug',owner:'Authorization team',status:'denied',scheduled:21,appealDue:5},
+ {service:'Knee viscosupplementation',payer:'HMAA',plan:'Fictional employer plan',site:'Office',kind:'drug',owner:'Authorization team',status:'denied',scheduled:21,appealDue:5,denialReason:'step-therapy'},
  {service:'Outpatient PT — knee rehabilitation',payer:'UHA',plan:'Fictional employer plan',site:'Office',kind:'pt',owner:'PT team',status:'approved',scheduled:1,start:-20,end:12,visits:12,used:10},
  {service:'Outpatient PT — hip rehabilitation',payer:'HMSA',plan:'Fictional commercial plan',site:'Office',kind:'pt',owner:'PT team',status:'approved',scheduled:2,start:-30,end:-1,visits:8,used:8},
  {service:'Ultrasound-guided carpal tunnel release',payer:'Kaiser Permanente',plan:'Fictional Added Choice plan',site:'Office',kind:'procedure',owner:'Front desk',status:'new',scheduled:30,followUp:2},
- {service:'Evenity injection',payer:'Traditional Medicare',plan:'Fictional medical benefit',site:'Office',kind:'drug',owner:'Billing team',status:'appeal-pending',scheduled:7,followUp:2,appealDue:10}
+ {service:'Evenity injection',payer:'Traditional Medicare',plan:'Fictional medical benefit',site:'Office',kind:'drug',owner:'Billing team',status:'appeal-pending',scheduled:7,followUp:2,appealDue:10,denialReason:'medical-necessity'}
 ]);
 function sample(s,i,day){
  const id=idFor(i+1),d=x=>Number.isInteger(x)?addWorklistDays(day,x):null;
  return {id,syntheticOnly:true,service:s.service,payer:s.payer,plan:s.plan,site:s.site,kind:s.kind,owner:s.owner,status:s.status,requestType:'Initial',
   createdOn:d(-30),scheduledOn:d(s.scheduled),followUpOn:d(s.followUp),submittedOn:waiting(s)||['approved','denied'].includes(s.status)?d(-22):null,
   decisionOn:['approved','denied','appeal-pending'].includes(s.status)?d(-15):null,approvalStart:d(s.start),approvalEnd:d(s.end),approvedVisits:s.kind==='pt'?s.visits??null:null,
-  visitsUsed:s.used??0,appealDueOn:d(s.appealDue),decisionReference:s.status==='approved'?'DEMO-APPROVAL-'+id:s.status==='denied'||s.status==='appeal-pending'?'DEMO-DENIAL-'+id:null,
+  visitsUsed:s.used??0,appealDueOn:d(s.appealDue),denialReason:s.denialReason||'unknown',decisionReference:s.status==='approved'?'DEMO-APPROVAL-'+id:s.status==='denied'||s.status==='appeal-pending'?'DEMO-DENIAL-'+id:null,
   renewalOf:null,renewalId:null,history:[{on:d(-30),action:'sample-loaded'}]};
 }
 export function createWorklist(day=policyDay()){
@@ -51,6 +52,7 @@ export function worklistAlerts(c,day=policyDay()){
  else if(c.followUpOn&&age(day,c.followUpOn)<=2)flag('follow-up-soon','Follow-up due within 2 days');
  if(c.status==='missing-records')flag('missing-records','Missing clinical records');
  if(c.status==='denied'){
+  if(c.denialReason==='unknown')flag('denial-reason-unknown','Obtain and classify actual denial reason','urgent');
   if(!c.appealDueOn)flag('appeal-deadline-unknown','Confirm appeal deadline','urgent');
   else if(age(day,c.appealDueOn)<0)flag('appeal-overdue','Fictional appeal deadline passed','urgent');
   else if(age(day,c.appealDueOn)<=7)flag('appeal-soon','Fictional appeal deadline within 7 days','urgent');
@@ -82,7 +84,7 @@ export function allowedWorklistActions(c,day=policyDay()){
   'no-pa':['complete','cancel']
  }[c.status]||[];
  const alerts=worklistAlerts(c,day);
- if(c.status==='denied'&&(!c.appealDueOn||day>c.appealDueOn))return actions.filter(a=>a!=='appeal');
+ if(c.status==='denied'&&(!c.appealDueOn||day>c.appealDueOn||!Object.hasOwn(DENIAL_REASONS,c.denialReason)||c.denialReason==='unknown'))return actions.filter(a=>a!=='appeal');
  if(approval(c)){
   if(c.kind==='pt'&&Number.isInteger(c.approvedVisits)&&c.visitsUsed<c.approvedVisits&&c.approvalStart&&c.approvalEnd&&day>=c.approvalStart&&day<=c.approvalEnd)actions.unshift('visit');
   if(!c.renewalId&&alerts.some(a=>['expired','expires-soon','visits-low','visits-exhausted','scheduled-outside'].includes(a.code)))actions.unshift('renew');
@@ -103,7 +105,7 @@ export function advanceWorklist(model,id,action,day=policyDay()){
   case 'pending':next.status='pending';next.followUpOn=d(3);break;
   case 'approve':Object.assign(next,{status:'approved',decisionOn:day,decisionReference:'DEMO-APPROVAL-'+id,approvalStart:day,approvalEnd:d(30),approvedVisits:c.kind==='pt'?12:null,visitsUsed:0,followUpOn:null,appealDueOn:null});break;
   case 'no-pa':Object.assign(next,{status:'no-pa',decisionOn:day,decisionReference:'DEMO-NO-PA-'+id,followUpOn:null,appealDueOn:null});break;
-  case 'deny':Object.assign(next,{status:'denied',decisionOn:day,decisionReference:'DEMO-DENIAL-'+id,appealDueOn:d(15),followUpOn:null});break;
+  case 'deny':Object.assign(next,{status:'denied',decisionOn:day,decisionReference:'DEMO-DENIAL-'+id,appealDueOn:d(15),denialReason:'unknown',followUpOn:null});break;
   case 'appeal':next.status='appeal-pending';next.followUpOn=d(3);break;
   case 'visit':next.visitsUsed++;break;
   case 'complete':next.status='completed';next.followUpOn=null;break;
@@ -111,12 +113,19 @@ export function advanceWorklist(model,id,action,day=policyDay()){
   case 'renew':{
    const childId=idFor(model.nextId);
    next.renewalId=childId;
-   const child={...c,id:childId,status:'new',requestType:'Renewal',createdOn:day,scheduledOn:c.scheduledOn>=day?c.scheduledOn:d(1),followUpOn:d(1),submittedOn:null,decisionOn:null,decisionReference:null,approvalStart:null,approvalEnd:null,approvedVisits:null,visitsUsed:0,appealDueOn:null,renewalOf:id,renewalId:null,history:[{on:day,action:'renewal-created'}]};
+   const child={...c,id:childId,status:'new',requestType:'Renewal',createdOn:day,scheduledOn:c.scheduledOn>=day?c.scheduledOn:d(1),followUpOn:d(1),submittedOn:null,decisionOn:null,decisionReference:null,approvalStart:null,approvalEnd:null,approvedVisits:null,visitsUsed:0,appealDueOn:null,denialReason:'unknown',renewalOf:id,renewalId:null,history:[{on:day,action:'renewal-created'}]};
    return {...model,nextId:model.nextId+1,cases:[...model.cases.map(x=>x.id===id?next:x),child]};
   }
   default:throw Error('Unknown fictional action');
  }
  return {...model,cases:model.cases.map(x=>x.id===id?next:x)};
+}
+export function classifyWorklistDenial(model,id,reason,day=policyDay()){
+ if(!model?.syntheticOnly||!Array.isArray(model.cases)||!Object.hasOwn(DENIAL_REASONS,reason)||!validPolicyDate(day))throw Error('Choose a fictional denial category');
+ const c=model.cases.find(x=>x.id===id);
+ if(!c?.syntheticOnly||!['denied','appeal-pending'].includes(c.status)||c.history.at(-1)?.on>day)throw Error('No simulated denial to classify');
+ if(c.denialReason===reason)return model;
+ return {...model,cases:model.cases.map(x=>x.id===id?{...x,denialReason:reason,history:[...x.history,{on:day,action:'denial-category-'+reason}]}:x)};
 }
 export function assignWorklistOwner(model,id,owner,day=policyDay()){
  if(!model?.syntheticOnly||!Array.isArray(model.cases)||!WORKLIST_OWNERS.includes(owner)||!validPolicyDate(day))throw Error('Choose a fictional workflow role');

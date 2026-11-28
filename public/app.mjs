@@ -15,8 +15,10 @@ import {renderSourcesPage,sourcesNavBadge} from './sources-page.mjs';
 import {sourcesDueReport} from '/shared/sources-due.mjs';
 import {policyDay} from '/shared/plan-adoption.mjs';
 import {keragonBuildPrompt} from '/shared/keragon-pa.mjs';
-import {createWorklist,advanceWorklist,assignWorklistOwner,WORKLIST_FILTERS} from '/shared/authorization-worklist.mjs';
+import {createWorklist,advanceWorklist,assignWorklistOwner,classifyWorklistDenial,WORKLIST_FILTERS} from '/shared/authorization-worklist.mjs';
 import {renderAuthorizationWorklist} from './authorization-worklist-page.mjs';
+import {buildSubmissionPacket,renderSubmissionPacket} from '/shared/authorization-submission-packet.mjs';
+import {blankAppealWorksheet} from '/shared/authorization-appeals.mjs';
 
 const $=(s,root=document)=>root.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -403,6 +405,16 @@ document.addEventListener('click',async event=>{
     if(state.locked||state.page!=='worklist')return;
     try{state.worklist=action==='worklist-reset'?createWorklist():advanceWorklist(state.worklist,button.dataset.caseId,button.dataset.transition);state.worklistFilter=action==='worklist-reset'?'all':state.worklistFilter;renderWorklist();toast('Fictional worklist updated. No payer action taken.');}catch(error){toast(error.message);}return;
   }
+  if(action==='staff-download-submission'){
+    if(state.locked||state.page!=='workup')return;
+    try{download('pbj-synthetic-submission-packet-'+dateToday()+'.txt',renderSubmissionPacket(buildSubmissionPacket(state.staff)));toast('Blank submission packet downloaded. Not for patient submission.');}catch(error){toast(error.message);}return;
+  }
+  if(action==='worklist-download-appeal'){
+    if(state.locked||state.page!=='worklist')return;
+    const c=state.worklist.cases.find(x=>x.id===button.dataset.caseId);
+    if(!c?.syntheticOnly||!['denied','appeal-pending'].includes(c.status))return;
+    download('pbj-synthetic-appeal-review-'+c.id+'.txt',blankAppealWorksheet(c.denialReason));toast('Blank appeal review downloaded. Verify actual notice in approved systems.');return;
+  }
   // Legacy actions do nothing (or return to the staff workup) unless the legacy-tools meta is 'on'.
   if(!LEGACY&&LEGACY_ACTIONS.has(action)){if(action==='sample'||action==='authorization')setPage('workup');return;}
   if(action==='staff-print-verification'){
@@ -575,6 +587,10 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
+  if(target.dataset.worklistDenial){
+    if(state.locked||state.page!=='worklist')return;
+    try{state.worklist=classifyWorklistDenial(state.worklist,target.dataset.worklistDenial,target.value);renderWorklist();}catch(error){toast(error.message);}return;
+  }
   if(target.id==='worklist-filter'||target.dataset.worklistOwner){
     if(state.locked||state.page!=='worklist')return;
     try{if(target.id==='worklist-filter'){if(Object.hasOwn(WORKLIST_FILTERS,target.value))state.worklistFilter=target.value;}else state.worklist=assignWorklistOwner(state.worklist,target.dataset.worklistOwner,target.value);renderWorklist();}catch(error){toast(error.message);}return;

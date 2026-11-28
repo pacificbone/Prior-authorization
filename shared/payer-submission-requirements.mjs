@@ -1,3 +1,4 @@
+import {validPolicyDate,policyDay} from './plan-adoption.mjs';
 // Publicly confirmed administrative submission requirements only.
 // No member identifiers are collected or stored by this synthetic-only application.
 export const PAYER_SUBMISSION_REQUIREMENTS=Object.freeze([
@@ -21,4 +22,21 @@ export const PAYER_SUBMISSION_REQUIREMENTS=Object.freeze([
 ].map(r=>Object.freeze({...r,fields:Object.freeze(r.fields.map(([id,label])=>Object.freeze({id,label}))),memberEligibilityVerified:false,criteriaVerified:false})));
 export function submissionRequirementsFor({payer,line}={}){
  return PAYER_SUBMISSION_REQUIREMENTS.filter(x=>x.payer===payer&&x.line===line);
+}
+
+// The legacy payer/line function is a directory inventory, not a service-specific
+// checklist. Staff packets use the narrower matching function below.
+const KNEE_PRODUCTS=Object.freeze(['procedure-total-knee','procedure-partial-knee','procedure-revision-knee','procedure-acl-reconstruction','procedure-meniscus-repair','procedure-knee-meniscectomy','procedure-maci-implant']);
+export function scopedSubmissionRequirements(scope={},asOf=policyDay()){
+ const {payer,line,planId,benefit,productId,serviceDate,year}=scope;
+ if(!planId||!productId||!validPolicyDate(asOf)||!validPolicyDate(serviceDate)||Number(serviceDate.slice(0,4))!==year||!['Medical','Pharmacy'].includes(benefit))return [];
+ let row=null;
+ if(payer==='UnitedHealthcare'&&['Commercial','Individual Exchange'].includes(line)&&benefit==='Medical'&&KNEE_PRODUCTS.includes(productId)&&serviceDate>='2026-09-10')
+  row=PAYER_SUBMISSION_REQUIREMENTS.find(r=>r.payer==='UnitedHealthcare');
+ if(payer==='ʻOhana / Wellcare'&&line==='QUEST / Medicaid'&&planId==='ohana-quest'&&benefit==='Medical'&&year===2026)
+  row=PAYER_SUBMISSION_REQUIREMENTS.find(r=>r.payer==='ʻOhana / Wellcare');
+ if(!row)return [];
+ const due=new Date(Date.parse(row.reviewedAt+'T00:00:00Z')+90*86400000).toISOString().slice(0,10);
+ const status=row.reviewedAt>asOf?'review-date-in-future':due<asOf?'review-overdue':due<serviceDate?'review-ends-before-service':'public-reference';
+ return [{...row,sourceLine:row.line,line,reviewDue:due,reviewState:status,exactPlanAdoption:false,submissionReady:false}];
 }
