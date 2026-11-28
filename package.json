@@ -13,6 +13,7 @@
     "check": "node scripts/check.mjs",
     "matrix": "node scripts/coverage-matrix.mjs",
     "matrix:check": "node scripts/coverage-matrix.mjs --check",
+    "matrix:scoped": "node scripts/scoped-coverage.mjs",
     "sources:due": "node scripts/sources-due.mjs",
     "sources:check": "node scripts/check-sources.mjs",
     "sources:watch": "node scripts/watch-sources.mjs",

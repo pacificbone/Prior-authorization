@@ -79,9 +79,9 @@ function payerLines(payer){
  const lines=[...new Set(plans.map(p=>staffPlanProgramLine(p)).filter(Boolean))];
  return MATRIX_LINE_ORDER.filter(l=>lines.includes(l));
 }
-function plansFor(payer,line){
+function plansFor(payer,line,year){
  const seen=new Set();
- return STAFF_YEARS.flatMap(y=>staffPlansForPayer(payer,y)).filter(p=>staffPlanProgramLine(p)===line&&!seen.has(p.id)&&seen.add(p.id));
+ return (year===undefined?STAFF_YEARS:[year]).flatMap(y=>staffPlansForPayer(payer,y)).filter(p=>staffPlanProgramLine(p)===line&&!seen.has(p.id)&&seen.add(p.id));
 }
 function serviceFor(entry){return STAFF_SERVICES.find(s=>s.id===entry.serviceId)||null;}
 function codesFor(entry,service){
@@ -96,19 +96,19 @@ function lineAllows(line,service,benefit){
  if(line==='Traditional Medicare')return !(service.type==='medication'&&benefit==='Pharmacy');
  return true;
 }
-function evidenceRecords({payer,line,benefit,productId,medication,asOf}){
- return payerEvidenceFor({payer,line,benefit,productId,medication,serviceDate:asOf,planId:'matrix',setting:'Office',state:'HI'},asOf).map(s=>({
+function evidenceRecords({payer,line,benefit,productId,medication,asOf,serviceDate=asOf}){
+ return payerEvidenceFor({payer,line,benefit,productId,medication,serviceDate,planId:'matrix',setting:'Office',state:'HI'},asOf).map(s=>({
   kind:s.referenceType==='sourcing'?'general-reference':s.directoryOnly===true?'directory-reference':'reviewed-snapshot',id:s.id,title:s.title,version:s.version,effective:s.effectiveFrom,
   reviewDue:s.reviewDue,sourceUrl:s.sourceUrl,
-  flags:[...(s.reviewOverdue?['stale']:[]),...(s.versionConfirmationRequired?['version-confirmation-required']:[]),...(s.allProducts?['general-reference']:[]),...(s.proposed?['proposed-not-active']:[])]
+  flags:[...(s.reviewOverdue||s.reviewEndsBeforeService?['stale']:[]),...(s.versionConfirmationRequired?['version-confirmation-required']:[]),...(s.allProducts?['general-reference']:[]),...(s.proposed?['proposed-not-active']:[])]
  }));
 }
-function catalogRecords({payer,line,benefit,serviceId,asOf}){
+function catalogRecords({payer,line,benefit,serviceId,asOf,serviceDate=asOf}){
  const alias=CATALOG_PAYER_ALIAS[payer]||payer;
  return policies.filter(p=>p.payer===alias&&p.lines.includes(line)&&p.benefit===benefit&&p.drugIds.includes(serviceId)).map(p=>{
   const freshness=policyFreshness(p,asOf);
   const flags=[];
-  if(freshness==='stale'||freshness==='expired'||freshness==='future'||freshness==='invalid')flags.push('stale');
+  if(freshness==='stale'||freshness==='expired'||freshness==='future'||freshness==='invalid'||(serviceDate!==asOf&&['stale','expired','future','invalid'].includes(policyFreshness(p,serviceDate))))flags.push('stale');
   if(freshness==='undated')flags.push('undated-effective-date');
   if(p.carrier)flags.push('carrier-specific: '+p.carrier);
   if(p.pathways?.length)flags.push(p.pathways.length+' alternative pathways');
@@ -125,14 +125,14 @@ function orthoRecords({payer,line,serviceId}){
   return {kind,id:x.id,title:x.title,version:null,effective:null,checked:x.checked,sourceUrl:x.url,flags:x.kind==='proposed-only'?['proposed-not-active']:x.kind==='restrictive-review'?['restrictive']:[]};
  });
 }
-function formularyState({payer,line,benefit,service,plans}){
+function formularyState({payer,line,benefit,service,plans,year,serviceDate}){
  if(!service||service.type!=='medication')return {state:'n/a',detail:'Not a drug'};
  if(benefit==='Medical')return {state:'n/a',detail:'Medical-benefit drug: pharmacy formulary status is not coverage'};
- const live=plans.filter(p=>p.status==='live-drug-search');
+ const live=plans.filter(p=>p.status==='live-drug-search'&&(year===undefined||PUBLISHED_FORMULARIES.some(f=>f.id===p.liveSourceId&&f.payer===payer&&f.year===year)));
  if(live.length)return {state:'live-source',detail:live.map(p=>PUBLISHED_FORMULARIES.find(f=>f.id===p.liveSourceId)?.planId||p.id).join(', ')};
- const partial=plans.filter(p=>p.status==='partial-verified-entries');
+ const partial=plans.filter(p=>p.status==='partial-verified-entries'&&(year===undefined||String(p.year).includes(String(year))));
  if(partial.length){
-  const entry=policies.find(p=>p.kind==='formulary'&&p.payer===(CATALOG_PAYER_ALIAS[payer]||payer)&&p.lines.includes(line)&&p.drugIds.includes(service.id));
+  const entry=policies.find(p=>p.kind==='formulary'&&p.payer===(CATALOG_PAYER_ALIAS[payer]||payer)&&p.lines.includes(line)&&p.drugIds.includes(service.id)&&(year===undefined||policyFreshness(p,serviceDate)==='current'));
   return {state:entry?'partial-entry':'partial-list',detail:entry?entry.title:'Published list partially transcribed; this drug not transcribed'};
  }
  if(plans.length)return {state:'source-link',detail:'Official formulary page linked; no drug-level import'};
@@ -148,23 +148,25 @@ function rollup(records){
  if(kinds.has('routing')||kinds.has('resource'))return 'routing-only';
  return 'missing';
 }
-export function assessCoverageCell({payer,line,entry,asOf=policyDay()}={}){
- if(!validPolicyDate(asOf))throw Error('as-of date must be YYYY-MM-DD');
+export function assessCoverageCell({payer,line,entry,asOf=policyDay(),year,requestedBenefit,serviceDate=asOf}={}){
+ if(!validPolicyDate(asOf)||!validPolicyDate(serviceDate))throw Error('as-of and service dates must be YYYY-MM-DD');
+ if(year!==undefined&&(!STAFF_YEARS.includes(year)||Number(serviceDate.slice(0,4))!==year))throw Error('Service date must match the selected supported coverage year');
  const service=serviceFor(entry);
  if(!service)throw Error('Unknown priority service '+entry.serviceId);
- const benefit=staffDefaultBenefit(service);
- const plans=plansFor(payer,line);
+ const benefit=requestedBenefit||staffDefaultBenefit(service);
+ if(!['Medical','Pharmacy'].includes(benefit)||service.type==='procedure'&&benefit!=='Medical')throw Error('Invalid benefit for this service');
+ const plans=plansFor(payer,line,year);
  const template=authTemplateForService(service.id,entry.gelProductId);
  const codes=codesFor(entry,service);
  const base={payer,line,serviceId:service.id,gelProductId:entry.gelProductId||'',label:entry.label,group:entry.group,benefit,
-  plans:plans.map(p=>({id:p.id,name:p.name,status:p.status,year:p.year,exactPlanId:PUBLISHED_FORMULARIES.find(f=>f.id===p.liveSourceId)?.planId||null})),
+  plans:plans.map(p=>({id:p.id,name:p.name,status:year!==undefined&&p.status==='live-drug-search'&&!PUBLISHED_FORMULARIES.some(f=>f.id===p.liveSourceId&&f.year===year)?'source-link-other-edition':p.status,year:p.year,exactPlanId:PUBLISHED_FORMULARIES.find(f=>f.id===p.liveSourceId&&(year===undefined||f.year===year))?.planId||null})),
   template:template?{id:template.id,fields:template.fields.length}:null,codes,
   procurement:'unknown',exactPlanAdoption:'not verified',memberEligibility:'not verified',priorAuthorizationDecision:'not determined'};
  if(!plans.length)return {...base,status:'n/a',records:[],formulary:{state:'n/a',detail:'No plan sources for this payer and line'},routes:[],submissionChecklists:0,documentationPrompts:0,flags:['no-plan-source']};
  if(!lineAllows(line,service,benefit))return {...base,status:'n/a',records:[],formulary:{state:'n/a',detail:'Line cannot pay for this service type'},routes:[],submissionChecklists:0,documentationPrompts:0,flags:['line-not-applicable']};
  const records=[
-  ...evidenceRecords({payer,line,benefit,productId:template?.id,medication:service.type==='medication',asOf}),
-  ...catalogRecords({payer,line,benefit,serviceId:service.id,asOf}),
+  ...evidenceRecords({payer,line,benefit,productId:template?.id,medication:service.type==='medication',asOf,serviceDate}),
+  ...catalogRecords({payer,line,benefit,serviceId:service.id,asOf,serviceDate}),
   ...orthoRecords({payer,line,serviceId:service.id})
  ];
  const programs=[...new Set(plans.map(p=>p.program))];
@@ -176,7 +178,7 @@ export function assessCoverageCell({payer,line,entry,asOf=policyDay()}={}){
  const evidenceIds=records.filter(r=>['reviewed-snapshot','directory-reference'].includes(r.kind)).map(r=>r.id);
  // Branches scoped to other brands of the same policy are not counted for this cell's product.
  const prompts=documentationBranchesFor(evidenceIds,'Initial',template?.id||'').length;
- const formulary=formularyState({payer,line,benefit,service,plans});
+ const formulary=formularyState({payer,line,benefit,service,plans,year,serviceDate});
  let status=rollup(records);
  if(service.type==='medication'&&benefit==='Pharmacy'&&['missing','routing-only'].includes(status)){
   if(formulary.state==='live-source')status='live-formulary';
@@ -185,7 +187,7 @@ export function assessCoverageCell({payer,line,entry,asOf=policyDay()}={}){
  const flags=[...new Set(records.flatMap(r=>r.flags))];
  if(!codes.length&&service.type==='procedure')flags.push('no-candidate-code');
  if(!template)flags.push('no-clinical-template');
- if(plans.every(p=>!['live-drug-search'].includes(p.status)))flags.push('plan-family-sources-only');
+ if(base.plans.every(p=>p.status!=='live-drug-search'))flags.push('plan-family-sources-only');
  return {...base,status,records,formulary,routes,submissionChecklists:submissionRequirementsFor({payer,line}).length,documentationPrompts:prompts,flags};
 }
 export function buildCoverageMatrix({asOf=policyDay(),payers=STAFF_PAYERS.map(p=>p.name),services=MATRIX_PRIORITY_SERVICES}={}){
