@@ -109,7 +109,7 @@ export function procurementReviewWorksheet(productName,benefit){
   '5. White-bagging permission, delivery, storage, chain of custody and ownership; do not assume patient-supplied medication is accepted.',
   '6. Buy-and-bill: dated acquisition cost for the complete administration, expected drug allowed amount for all units, payer rate source, administration payment, waste and nonpayment risk.',
   '7. Specialty pharmacy: confirm drug claimant, practice administration-only billing where applicable, shipping and receipt; never bill acquisition twice.',
-  '8. Patient cost sharing, benefit year, coverage and financial review. A positive drug spread is not net profit or guaranteed payment.',
+  '8. Patient cost sharing, benefit year, coverage and financial review. A positive drug spread is not net profit or guaranteed payment. Complete the separate financial clearance worksheet, including administration revenue, direct costs and collection risk.',
   '9. Document staff verification and clinician approval in approved systems. ORDERING BLOCKED in this synthetic trial.'
  ].join('\n');
 }
