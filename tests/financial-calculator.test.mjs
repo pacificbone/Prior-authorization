@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {renderFinancialCalculator,updateFinancialCalculator} from '../public/financial-calculator.mjs';
+test('calculator exposes fixed choices, no free text',()=>{const html=renderFinancialCalculator();assert.match(html,/Training only/);assert.match(html,/data-financial-result/);assert.doesNotMatch(html,/<input/)});
+test('specialty route clears practice drug economics',()=>{const els=Object.entries({route:'specialty-pharmacy',drugAllowed:'30000',administrationAllowed:'5000',acquisitionCost:'20500',directCost:'2000',expectedUncollected:'1000'}).map(([key,value])=>({dataset:{financialField:key},value}));const result={},warning={};const root={querySelectorAll:()=>els,querySelector:s=>s==='[data-financial-result]'?result:s==='[data-financial-warning]'?warning:els.find(e=>s.includes('"'+e.dataset.financialField+'"'))};updateFinancialCalculator(root);assert.equal(result.textContent,'$20.00');assert.equal(els[1].value,'0');assert.equal(els[3].disabled,true);assert.match(warning.textContent,/ordering blocked/)});
