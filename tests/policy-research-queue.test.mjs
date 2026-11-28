@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {staffContext,staffPlansForPayer} from '../shared/staff-workflow.mjs';
+import {staffAuthResources} from '../shared/staff-auth-resources.mjs';
+import {buildScopedCoverageReport} from '../shared/scoped-coverage-report.mjs';
+import {buildPolicyResearchQueue,filterResearchTasks,researchQueueCsv,defaultResearchDate} from '../shared/policy-research-queue.mjs';
+import {renderPolicyResearchPage} from '../public/policy-research-page.mjs';
+const asOf='2026-11-27';
+test('HMAA pharmacy transition is year-specific and does not infer medical-benefit routing',()=>{
+ const base={payer:'HMAA',planId:'hmaa-employer',serviceId:'alendronate',benefit:'Pharmacy',asOf};
+ const old=staffContext({...base,year:2026,serviceDate:'2026-12-01'});
+ assert.equal(old.formularyEntries.length,1);
+ assert.match(old.plan.name,/OptumRx/);
+ const future=staffContext({...base,year:2027,serviceDate:'2027-01-05'});
+ assert.equal(future.formularyEntries.length,0);
+ assert.match(future.plan.name,/CVS Caremark/);
+ assert.match(future.authorizationResources[0].name,/CVS Caremark/);
+ assert.ok(future.restrictions.some(r=>r.includes('January 1, 2027')));
+ const defaulted=staffContext({...base,year:2027,serviceDate:asOf,serviceDateSource:'default'});
+ assert.equal(defaulted.formularyEntries.length,0);
+ assert.equal(staffPlansForPayer('HMAA',2027)[0].status,'payer-search');
+ assert.match(staffAuthResources({payer:'HMAA',program:'commercial',benefit:'Medical',year:2027})[0].note,/does not establish medical-benefit/);
+ assert.equal(staffContext({...base,benefit:'Medical',year:2027,serviceDate:'2027-01-05'}).restrictions.some(r=>r.includes('replaces OptumRx')),false);
+});
+test('scoped research cannot borrow expired HMAA extract or broad UHC knee checklist',()=>{
+ const q=buildScopedCoverageReport({year:2027,asOf,serviceDate:'2027-01-05',payers:['HMAA','UnitedHealthcare']});
+ const h=q.rows.find(c=>c.payer==='HMAA'&&c.serviceId==='alendronate'&&c.benefit==='Pharmacy');
+ assert.notEqual(h.formulary.state,'partial-entry');
+ assert.ok(!h.records.some(r=>r.id==='hmaa-premium-2026-h2-alendronate'));
+ assert.equal(q.rows.find(c=>c.payer==='UnitedHealthcare'&&c.line==='Commercial'&&c.serviceId==='total-hip').submissionChecklists,0);
+ assert.equal(q.rows.find(c=>c.payer==='UnitedHealthcare'&&c.line==='Commercial'&&c.serviceId==='total-knee').submissionChecklists,1);
+});
+test('queue groups every applicable row once and keeps all adoption unverified',()=>{
+ const q=buildPolicyResearchQueue({year:2027,asOf});
+ assert.equal(q.serviceDate,'2027-01-01');
+ assert.equal(q.tasks.reduce((s,t)=>s+t.affected,0),q.metrics.researchRows);
+ assert.equal(q.metrics.exactPlanUnverified,q.metrics.researchRows);
+ assert.ok(q.metrics.highPriority>0);
+ assert.equal(new Set(q.tasks.map(t=>t.id)).size,q.tasks.length);
+ assert.ok(q.tasks.every(t=>!t.submissionReady&&t.exactPlanAdoption==='not verified'));
+ assert.ok(q.notices.some(n=>n.id==='hmaa-pbm-2027'));
+ assert.ok(filterResearchTasks(q,'year-edition').some(t=>t.payer==='HMAA'&&t.benefit==='Pharmacy'));
+ assert.equal(defaultResearchDate(2027,'2028-02-29'),'2027-12-31');
+});
+test('filtered public queue and CSV are bounded and clearly labeled',()=>{
+ const q=buildPolicyResearchQueue({year:2027,asOf,payer:'HMAA'});
+ const filtered=filterResearchTasks(q,'year-edition');
+ assert.ok(filtered.length>0);
+ assert.ok(filtered.every(t=>t.payer==='HMAA'&&t.benefit==='Pharmacy'));
+ const csv=researchQueueCsv(q,'year-edition');
+ assert.match(csv,/Exact plan adoption/);assert.match(csv,/"not verified","NO"/);
+ assert.doesNotMatch(csv,/UnitedHealthcare/);
+ const html=renderPolicyResearchPage(q,{filter:'year-edition',limit:1});
+ assert.match(html,/Missing evidence is not a denial/);assert.match(html,/CVS Caremark/);
+ assert.equal((html.match(/class="worklist-case"/g)||[]).length,1);
+ assert.throws(()=>buildPolicyResearchQueue({year:2027,asOf,serviceDate:'2026-12-31'}));
+ assert.equal(buildPolicyResearchQueue({year:2026,asOf,payer:'HMAA'}).notices.length,0);
+});

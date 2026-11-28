@@ -1,0 +1,24 @@
+import {RESEARCH_TASKS,filterResearchTasks} from '../shared/policy-research-queue.mjs';
+import {STAFF_PAYERS} from '../shared/staff-workflow.mjs';
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const option=(v,l,s)=>'<option value="'+h(v)+'" '+(String(v)===String(s)?'selected':'')+'>'+h(l)+'</option>';
+const metric=(label,n)=>'<div class="metric"><div><span class="metric-value">'+h(n)+'</span><span class="metric-label">'+h(label)+'</span></div></div>';
+export function renderPolicyResearchPage(queue,{filter='high',limit=20}={}){
+ const tasks=filterResearchTasks(queue,filter),m=queue.metrics;
+ return `<div class="page-heading"><div><span class="eyebrow">PAYER RESEARCH · PUBLIC DATA ONLY</span><h1>Policy research queue</h1><p class="subtitle">Prioritize missing and outdated payer evidence for PBJ services before staff prepare authorizations.</p></div></div>
+ <div class="notice amber"><strong>Not a coverage determination.</strong> Counts are payer-line-service-benefit research combinations, not individual plans or patients. Missing evidence is not a denial. No exact-plan adoption, member eligibility, PA decision or procurement permission is verified. Both drug benefit lanes are research candidates.</div>
+ <section class="panel"><div class="panel-content"><div class="research-filters">
+ <label>Coverage year<select id="research-year">${[2026,2027].map(y=>option(y,y,queue.year)).join('')}</select></label>
+ <label>Research service date<input type="date" id="research-date" value="${h(queue.serviceDate)}" min="${queue.year}-01-01" max="${queue.year}-12-31"></label>
+ <label>Payer<select id="research-payer">${option('all','All payers',queue.payer)}${STAFF_PAYERS.map(p=>option(p.name,p.name,queue.payer)).join('')}</select></label>
+ <label>Research task<select id="research-filter">${option('all','All research tasks',filter)}${option('high','High priority',filter)}${Object.entries(RESEARCH_TASKS).map(([v,l])=>option(v,l,filter)).join('')}</select></label></div>
+ <p class="helper">Source review as of ${h(queue.asOf)}. Priorities reflect PBJ's clinical service categories, not verified volumes or reimbursement.</p>
+ <div class="local-buttons"><button class="button secondary" data-action="research-export">Download filtered research queue CSV</button><button class="button secondary" data-page="sources">Review source due dates</button></div></div></section>
+ <div class="worklist-metrics">${metric('Research combinations',m.researchRows)}${metric('Missing / routing only',m.missingOrRouting)}${metric('Stale evidence',m.stale)}${metric('Exact-plan adoption unverified',m.exactPlanUnverified)}${metric('Task groups',m.taskGroups)}${metric('High priority groups',m.highPriority)}</div>
+ ${queue.notices.length?`<section class="panel"><div class="panel-title-row"><h2 class="section-title">Published year-specific notices</h2></div><div class="panel-content">${queue.notices.map(n=>`<article class="research-notice"><strong>${h(n.title)}</strong><p>${h(n.summary)}</p><p>${h(n.action)}</p><p class="helper">Public directory checked ${h(n.checked)} · underlying policy not imported · <a href="${h(n.sourceUrl)}" target="_blank" rel="noopener noreferrer">Open official source</a></p></article>`).join('')}</div></section>`:''}
+ <section class="panel"><div class="panel-title-row"><h2 class="section-title">Research tasks</h2><span class="pill neutral" id="research-count">${Math.min(limit,tasks.length)} of ${tasks.length} groups</span></div><div class="panel-content"><div class="worklist-rows">${tasks.slice(0,limit).map(t=>`<article class="worklist-case"><div class="worklist-case-head"><div><small>${h(t.payer)} · ${h(t.line)} · ${h(t.benefit)}</small><h3>${h(t.group)}</h3><p>${h(t.nextAction)}</p></div><span class="pill ${t.priority==='high'?'amber':'neutral'}">${h(t.priority==='high'?'High priority':'Standard')} · ${t.affected} combinations</span></div>
+ <p class="helper">Earliest recorded source review due: ${h(t.reviewBy||'Not dated')}. Verify the actual latest document version and plan adoption.</p>
+ <details><summary>Services and research evidence</summary><ul>${t.services.map(s=>'<li>'+h(s.label)+' — '+h(s.status)+'</li>').join('')}</ul></details>
+ <details><summary>Public plan directories and sources (${t.sources.length})</summary><ul>${t.sources.map(s=>'<li><a href="'+h(s.url)+'" target="_blank" rel="noopener noreferrer">'+h(s.title)+'</a>'+(s.due?' · review due '+h(s.due):'')+'</li>').join('')||'<li>No source link indexed. Contact the actual payer.</li>'}</ul></details>
+ </article>`).join('')||'<p class="helper">No task groups match this filter.</p>'}</div>${tasks.length>limit?'<div class="local-buttons"><button class="button secondary" data-action="research-more">Show more groups</button></div>':''}</div></section>`;
+}

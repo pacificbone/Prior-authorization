@@ -12,6 +12,7 @@ import {EXTRA_PROCEDURES,EXTRA_DRUGS} from './staff-service-catalog.mjs';
 import {staffAuthResources} from './staff-auth-resources.mjs';
 import {authTemplateForService} from './authorization-template-catalog.mjs';
 import {validPolicyDate} from './plan-adoption.mjs';
+import {policyYearNotices} from './policy-year-notices.mjs';
 
 const NON_PLANS=new Set(['uha-medical-pa','aloha-wrap','va-cfuses','original-d','other-ma']);
 // Older catalogs key the same organizations differently; the staff selector names are canonical.
@@ -71,7 +72,8 @@ const medChecklist=Object.freeze([
 const extraCriteria=service=>service.checklist.map(([id,label])=>({id,label,help:label+' — attach dated record or clinician-authored evidence.'}));
 export function staffPlansForPayer(payer,year=2026) {
  if(!STAFF_PAYERS.some(x=>x.name===payer)||!STAFF_YEARS.includes(year))return [];
- return hawaiiCoverageSources.filter(x=>x.payer===payer&&!NON_PLANS.has(x.id)&&x.availableYears.includes(year));
+ return hawaiiCoverageSources.filter(x=>x.payer===payer&&!NON_PLANS.has(x.id)&&x.availableYears.includes(year)).map(x=>
+  year===2027&&x.id==='hmaa-employer'?Object.freeze({...x,name:'HMAA employer Rx / CVS Caremark (2027)',status:'payer-search',year:'2027',notes:'2027 PBM and prescription precertification reviewer transition announced; actual employer formulary and authorization rules not imported.'}):x);
 }
 export function staffGetPlan(payer,planId,year=2026) {
  if(!planId)return null;
@@ -232,6 +234,7 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
  if(plan?.payer==='HMSA'&&plan.program==='exchange'&&service?.type==='medication'&&benefit==='Medical')restrictions.push('HMSA Metallic / individual-plan adoption of the Commercial and QUEST medical drug policies is not verified; confirm the applicable policy with HMSA before using Commercial criteria.');
  if(plan?.program==='original-medicare'&&service?.type==='medication'&&benefit==='Pharmacy')restrictions.push('Choose the member’s actual PDP, not original Part B.');
  if(plan?.payer==='Medigap')restrictions.push('Medigap is supplemental; identify original Medicare and separate pharmacy coverage before deciding treatment benefits.');
+ if(plan&&benefit==='Pharmacy')for(const n of policyYearNotices({year,payer:plan.payer,benefit,planId:plan.id}))restrictions.push(n.summary+' '+n.action+' (Public directory checked '+n.checked+'.)');
  if(plan&&!plan.year.includes(String(year)))restrictions.push('The reviewed source for this plan is the '+plan.year+' edition. Confirm the '+year+' formulary, policy and plan availability before relying on it.');
  if(plan&&service?.type==='medication'&&benefit==='Pharmacy'&&plan.status!=='live-drug-search')restrictions.push('This plan does not yet have complete in-app drug-level formulary records; use its official source.');
  const precision=staffPlanPrecision(plan,year);
@@ -302,7 +305,7 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
  if(plan&&service?.type==='procedure'&&orthoProcedures.some(x=>x.id===service.id)&&!sources.length)restrictions.push('No payer-specific procedure policy or code-list source is cataloged for '+plan.payer+' on the '+planLine+' line. Research the payer policy manually; absence of a source is not absence of a requirement.');
  const authorizationResources=plan&&service?
   staffAuthResources({payer:primaryPayer,program:plan.program,benefit,
-    serviceType:service.type}):[];
+    serviceType:service.type,year}):[];
  const potentialNames=(primaryPolicy?primaryPolicy.preferred:[])||[];
  const possibleCodes=service?.type==='procedure'?
     (orthoProcedures.some(x=>x.id===service.id)?getOrthoProcedureCodes({procedureId:service.id,gelProductId,guidance}):service.codes||[]):[];

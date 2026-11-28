@@ -150,6 +150,21 @@ try{
  assert.equal(await page.locator('#navigation [data-page="sources"] .count').count(),due?1:0);
  if(due)assert.equal((await page.locator('#navigation [data-page="sources"] .count').textContent()).trim(),String(due));
  assert.match(await page.locator('#page').textContent(),/docs\/SOURCE-MAINTENANCE\.md/);
+ await page.click('[data-page="research"]');
+ await page.locator('#research-year').waitFor();
+ assert.equal(await page.locator('#research-year').inputValue(),'2027');
+ await page.selectOption('#research-payer','HMAA');
+ assert.match(await page.locator('#page').textContent(),/CVS Caremark replaces OptumRx and RxBenefits/);
+ await page.selectOption('#research-filter','year-edition');
+ assert.match(await page.locator('#page').textContent(),/Obtain selected-year formulary or confirm new PBM/);
+ let researchDownload=page.waitForEvent('download');
+ await page.click('[data-action="research-export"]');
+ assert.equal((await researchDownload).suggestedFilename(),'pbj-public-policy-research-2027.csv');
+ await page.selectOption('#research-year','2026');
+ assert.doesNotMatch(await page.locator('#page').textContent(),/CVS Caremark replaces OptumRx and RxBenefits/);
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await noPageScroll(page),true,'policy research @390');
+ await page.setViewportSize({width:1280,height:900});
  // Security: deployment status from /api/status, no AI connection panel or vault controls.
  await page.click('#navigation [data-page="security"]');
  const security=await page.locator('#page').textContent();

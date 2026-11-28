@@ -18,7 +18,7 @@ import {orthoProcedures,orthoGelProducts,getOrthoPayerSources,getOrthoProcedureC
 import {authTemplateForService} from './authorization-template-catalog.mjs';
 import {staffAuthResources} from './staff-auth-resources.mjs';
 import {payerRoutingFor} from './hawaii-payer-routing.mjs';
-import {submissionRequirementsFor} from './payer-submission-requirements.mjs';
+import {submissionRequirementsFor,scopedSubmissionRequirements} from './payer-submission-requirements.mjs';
 import {PUBLISHED_FORMULARIES} from './live-formularies.mjs';
 import {validPolicyDate,policyDay} from './plan-adoption.mjs';
 
@@ -166,12 +166,12 @@ export function assessCoverageCell({payer,line,entry,asOf=policyDay(),year,reque
  if(!lineAllows(line,service,benefit))return {...base,status:'n/a',records:[],formulary:{state:'n/a',detail:'Line cannot pay for this service type'},routes:[],submissionChecklists:0,documentationPrompts:0,flags:['line-not-applicable']};
  const records=[
   ...evidenceRecords({payer,line,benefit,productId:template?.id,medication:service.type==='medication',asOf,serviceDate}),
-  ...catalogRecords({payer,line,benefit,serviceId:service.id,asOf,serviceDate}),
+  ...catalogRecords({payer,line,benefit,serviceId:service.id,asOf,serviceDate}).filter(r=>!(year===2027&&payer==='HMAA'&&benefit==='Pharmacy'&&r.kind==='formulary-entry')),
   ...orthoRecords({payer,line,serviceId:service.id})
  ];
  const programs=[...new Set(plans.map(p=>p.program))];
  const routes=[
-  ...programs.flatMap(program=>staffAuthResources({payer,program,benefit,serviceType:service.type})).map(r=>({id:r.id,name:r.name,role:r.role,sourceUrl:r.url})),
+  ...programs.flatMap(program=>staffAuthResources({payer,program,benefit,serviceType:service.type,year})).map(r=>({id:r.id,name:r.name,role:r.role,sourceUrl:r.url})),
   ...payerRoutingFor({payer,line,category:service.type==='medication'?'medication':'surgery'}).map(r=>({id:r.title,name:r.title,role:'routing',sourceUrl:r.sourceUrl}))
  ].filter((r,i,a)=>a.findIndex(x=>x.id===r.id)===i);
  if(!records.length&&routes.length)records.push(...routes.map(r=>({kind:'routing',id:r.id,title:r.name,version:null,effective:null,sourceUrl:r.sourceUrl,flags:[]})));
@@ -188,7 +188,8 @@ export function assessCoverageCell({payer,line,entry,asOf=policyDay(),year,reque
  if(!codes.length&&service.type==='procedure')flags.push('no-candidate-code');
  if(!template)flags.push('no-clinical-template');
  if(base.plans.every(p=>p.status!=='live-drug-search'))flags.push('plan-family-sources-only');
- return {...base,status,records,formulary,routes,submissionChecklists:submissionRequirementsFor({payer,line}).length,documentationPrompts:prompts,flags};
+ const submissionChecklists=year===undefined?submissionRequirementsFor({payer,line}).length:Math.max(0,...plans.map(p=>scopedSubmissionRequirements({payer,line,planId:p.id,benefit,productId:template?.id,serviceDate,year},asOf).length));
+ return {...base,status,records,formulary,routes,submissionChecklists,documentationPrompts:prompts,flags};
 }
 export function buildCoverageMatrix({asOf=policyDay(),payers=STAFF_PAYERS.map(p=>p.name),services=MATRIX_PRIORITY_SERVICES}={}){
  if(!validPolicyDate(asOf))throw Error('as-of date must be YYYY-MM-DD');
