@@ -137,3 +137,9 @@ An audit of the merged branch produced 13 improvements, built in two rounds:
 Content items for the clinical owners to confirm: the Original Medicare no-PA note (section 1); the rewritten HMSA gel initial and renewal branches; the new UHC Community Plan denosumab glucocorticoid branch; and the HMSA wording for unlisted gel products (Synojoynt).
 
 Findings not fixed here, because they need the practice's accounts, documents or decisions: everything in section 3's gap list, the Workers Builds / Worker-name / hostname decisions in section 5, the OpenAI preview host, the historical author-email exposure, and the 20-case clinical validation.
+
+### Full-catalog scoped coverage report and procurement safeguards
+
+Run `npm run matrix:scoped -- --year 2027 --as-of 2026-11-27 --service-date 2027-01-05` (add `--json` for detailed research rows). The report separates coverage years, drug benefit research lanes and source edition, includes every catalog service and gel brand, and flags references whose review ends before service. It does not verify setting, plan adoption or member coverage. The original committed priority report remains the baseline snapshot.
+
+Procurement review now requires independently matched fictional case, provider, site, billing code, dose, units, authorization reference and route, dated acquisition and expected drug payment evidence, and the correct drug claimant. Losses trigger financial review. The staff payer-verification worksheet includes blank product sourcing and financial prompts. No exact-plan procurement records were added; ordering, patient data and live authorization remain blocked.

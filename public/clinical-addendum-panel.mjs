@@ -2,7 +2,7 @@ import {staffGetPlan,staffPlanProgramLine,staffPrimaryClaimPayer,staffContext} f
 import {evidenceDigestStatus,payerEvidenceFor,payerVerificationWorksheet} from '../shared/payer-policy-evidence.mjs';
 import {policyDay} from '../shared/plan-adoption.mjs';
 import {AUTH_TEMPLATE_CATALOG,authTemplateForService,findAuthTemplate,renderAuthTemplateNote} from '../shared/authorization-template-catalog.mjs';
-import {resolveFulfillment,fulfillmentChecklist} from '../shared/fulfillment-policy.mjs';
+import {resolveFulfillment,fulfillmentChecklist,procurementReviewWorksheet} from '../shared/fulfillment-policy.mjs';
 import {prepareAuthorizationPacket,renderAuthorizationPreflightSummary} from '../shared/authorization-packet-preflight.mjs';
 import {documentationBranchesFor} from '../shared/payer-documentation-branches.mjs';
 import {payerRoutingFor} from '../shared/hawaii-payer-routing.mjs';
@@ -74,6 +74,8 @@ export function staffVerificationWorksheet(state,asOf=policyDay()){
   const at=lines.findIndex(l=>l.startsWith('Verification attachments'));
   lines.splice(at<0?lines.length:at,0,...extracts.flatMap(p=>['',`CATALOG CRITERIA EXTRACT (no PDF fingerprint): ${p.title}`,`Policy: ${p.policyNumber||'n/a'}; effective ${p.effective||'n/a'}; reviewed ${p.reviewed}; ${p.locator||''}`,p.url,p.limitations]),'');
  }
+ const template=selectedClinicalTemplate(state);
+ if(template&&['viscosupplementation','bone-health','product'].includes(template.category))lines.push('',procurementReviewWorksheet(template.name,state.benefit));
  return lines.join('\n');
 }
 export function staffClinicalAddendum(state,asOf=policyDay()){
@@ -138,6 +140,7 @@ export function renderClinicalAddendumPanel(state,asOf=policyDay()){
  <h3>Supply route: ${h(fulfillment.path)} / ${fulfillment.verified?'policy verified':'unverified'}</h3>
  <p><strong>Ordering blocked.</strong> No verified exact-plan procurement policy is loaded. A formulary result or completed checklist cannot authorize purchasing, dispensing or shipment.</p>
  <ul>${fulfillment.blockers.map(x=>`<li>${h(x)}</li>`).join('')}</ul>
+ ${template&&['viscosupplementation','bone-health','product'].includes(template.category)?`<details><summary>Medication / product procurement verification worksheet</summary><pre class="clinical-template-preview">${h(procurementReviewWorksheet(template.name,state.benefit))}</pre><p class="helper">Included in the printable payer verification worksheet. Enter actual information only in approved clinical and billing systems.</p></details>`:''}
  <details><summary>Buy-and-bill versus specialty pharmacy checks</summary><ul>${fulfillmentChecklist(fulfillment).map(x=>`<li>${h(x)}</li>`).join('')}</ul><p>Buy-and-bill requires provider acquisition and drug reimbursement verification. Specialty pharmacy requires the designated supplier, permitted delivery route and administration-only versus drug billing review. If either route is allowed, select one and prevent duplicate drug claims.</p></details>
  </div></section>`;
 }
