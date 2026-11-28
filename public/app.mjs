@@ -189,6 +189,7 @@ function resetStaffPrice({keepClinical=false}={}){
   st.docs={};
   st.lookup={sourceId:null,term:'',busy:false,result:null,error:''};
   if(!ctx.plan||!ctx.service){st.cost=null;return;}
+  if(ctx.dateBlocked){st.cost=null;st.costUnavailable='Select the correct coverage year and planned service date before estimating costs.';return;}
   // The shared hand-off keeps Medigap on Original Medicare (as an unmodeled secondary) and refuses
   // payer/line pairs the estimator cannot model instead of downgrading them to "Other".
   const handoff=costContextForPlan(ctx.plan.payer,ctx.planLine);
@@ -445,8 +446,9 @@ document.addEventListener('click',async event=>{
 
   if(action==='staff-keragon-blueprint'){
     try{
-      const {payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance}=state.staff;
-      const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance});
+      const {payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate,serviceDateSource}=state.staff;
+      const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate,serviceDateSource});
+      if(ctx.dateBlocked)throw Error('Select the correct coverage year for the planned service date.');
       const blueprint=keragonBuildPrompt(ctx,{benefit,requestType});
       navigator.clipboard.writeText(blueprint).then(
         ()=>toast('Synthetic Keragon workflow instructions copied. Paste into Keragon’s builder; all live actions require approval.'),
@@ -457,8 +459,8 @@ document.addEventListener('click',async event=>{
   }
   if(action==='staff-export-packet'){
     try{
-      const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,docs}=state.staff;
-      const text=staffAuthorizePacket({payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,checks:docs});
+      const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,docs,serviceDate,serviceDateSource}=state.staff;
+      const text=staffAuthorizePacket({payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,checks:docs,serviceDate,serviceDateSource});
       download('pbj-synthetic-auth-documentation-'+dateToday()+'.txt',text);
       toast('Authorization documentation template exported. Complete only in approved clinical system.');
     }catch(error){toast(error.message||'Choose a valid plan and service.');}
@@ -567,7 +569,14 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   const target=event.target;
   if(target.id==='staff-clinical-template'){state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
-  if(target.id==='staff-service-date'){state.staff.serviceDate=target.value;state.staff.serviceDateSource=target.value?'entered':'';$('#print-region').textContent='';renderStaff();return;}
+  if(target.id==='staff-service-date'){
+    const st=state.staff,source=target.value?'entered':'';
+    if(st.serviceDate===target.value&&st.serviceDateSource===source)return;
+    st.serviceDate=target.value;st.serviceDateSource=source;
+    // Dates can change policy and payment requirements; cancel prior results and clear checks.
+    state.aiEpoch++;resetStaffPrice();renderStaff();
+    void runStaffFormularyLookup({automatic:true});return;
+  }
   if(target.id==='coverage-program'){state.coverage.program=target.value;renderCoverage();return;}
   if(target.id==='staff-rate-code'){
     state.aiEpoch++;
