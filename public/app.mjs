@@ -10,6 +10,7 @@ import {renderOrthopedicPage} from './orthopedic-page.mjs';
 import {newCostCase,validateCostCase,costWorksheet,getCostService,costContextForPlan,estimatePatientCost} from '/shared/patient-cost.mjs';
 import {renderCostPage} from './cost-page.mjs';
 import {staffContext,staffPlansForPayer,staffGetService,staffDefaultBenefit,staffServices,staffAuthorizePacket,staffPatientScript,gelProductForQuery} from '/shared/staff-workflow.mjs';
+import {updateFinancialCalculator} from './financial-calculator.mjs';
 import {renderStaffPage,staffDefaultYear} from './staff-page.mjs';
 import {renderSourcesPage,sourcesNavBadge} from './sources-page.mjs';
 import {buildPolicyResearchQueue,defaultResearchDate,researchQueueCsv,RESEARCH_TASKS} from '/shared/policy-research-queue.mjs';
@@ -596,6 +597,7 @@ document.addEventListener('input',event=>{
   if(target.dataset.evidenceQuote){const id=target.dataset.evidenceQuote;state.case.evidence[id]={...(state.case.evidence[id]||{status:'missing'}),quote:target.value};invalidate();if($('#packet-content'))$('#packet-content').innerHTML=packetMarkup();}
 });
 document.addEventListener('change',event=>{
+  if(event.target.matches('[data-financial-field]')){updateFinancialCalculator(event.target.closest('#synthetic-financial-calculator'));return;}
   const target=event.target;
   if(['research-year','research-date','research-payer','research-filter'].includes(target.id)){
     if(state.locked||state.page!=='research')return;
