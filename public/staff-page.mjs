@@ -133,11 +133,11 @@ export function addendumPanel(state,asOf=policyDay()){return renderClinicalAdden
 // asOf is the Hawaiʻi policy day; tests pass it so nothing depends on today's date. List expiry is judged at the
 // planned service date when that is later, so a list that lapses before the service is never shown as current.
 export function renderStaffPage(state,{legacy=false,asOf=policyDay()}={}){
- const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,search,docs,serviceDate}=state;
+ const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,search,docs,serviceDate,serviceDateSource}=state;
  const plans=staffPlansForPayer(payer,year);
- const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,asOf,serviceDate});
+ const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,asOf,serviceDate,serviceDateSource});
  const plan=ctx.plan,service=ctx.service;
- const cost=state.cost;
+ const cost=ctx.dateBlocked?null:state.cost;
  const estimate=cost?estimatePatientCost(cost):null;
  const matches=staffServices({query:search});
  const searchCount=String(search||'').trim()?(matches.length?matches.length+' match'+(matches.length===1?'':'es'):h(STAFF_SEARCH_NO_MATCH)):'';
@@ -187,7 +187,7 @@ export function renderStaffPage(state,{legacy=false,asOf=policyDay()}={}){
  const dateYear=validPolicyDate(serviceDate)?Number(serviceDate.slice(0,4)):null;
  const yearNote=dateYear&&dateYear!==Number(year)?`<p class="notice amber staff-year-note">The planned service date is in ${dateYear}; this plan view is for ${h(year)}.</p>`:'';
  const pricesMarkup=`<section class="panel staff-stage" id="staff-cost"><div class="panel-title-row"><h2 class="section-title"><span class="staff-number">4</span> Patient cost estimate</h2></div><div class="panel-content">
-   ${!costShown?`<p class="helper">${state.costUnavailable?h(state.costUnavailable):'Choose the insurer, plan and treatment above to begin. No price will be invented.'}</p>`:`
+   ${!costShown?`<p class="helper">${ctx.dateBlocked?'Select the correct coverage year and planned service date before estimating costs.':state.costUnavailable?h(state.costUnavailable):'Choose the insurer, plan and treatment above to begin. No price will be invented.'}</p>`:`
    ${(()=>{const total=estimate?.totalRequired??null;const verified=estimate?.isScenario===true;
      const value=total===null?'Not yet available':verified?money(total):'Assumption-only scenario: '+money(total);
      const note=total===null?'Core allowed amounts or plan benefits are missing.':verified?'Conditional scenario — not a verified patient quote.':'Coverage, network, rate sources or secondary status are still unverified. Do not read this as the patient’s expected bill.';
@@ -264,7 +264,7 @@ export function renderStaffPage(state,{legacy=false,asOf=policyDay()}={}){
  <p class="helper">The checklist below tells staff what documents to locate. A checkmark means “record found,” not “medical necessity proven.” Use the actual patient chart only in ModMed or another approved workflow.</p>
  <div class="staff-doc-list">${checks}</div>
  <p class="staff-evidence">Documentation located: ${ctx.criteria.filter(x=>docs[x.id]).length}/${ctx.criteria.length}. ${ctx.primaryPolicy?'Matched public policy: '+h(ctx.primaryPolicy.title)+'. Check current plan applicability.':'No verified clinical-criteria policy imported for this exact plan/service.'}</p>
- <div class="local-buttons"><button class="button primary" data-action="staff-export-packet">Download authorization checklist / letter template</button><button class="button secondary" data-action="staff-patient-script">Copy patient explanation</button></div>
+ <div class="local-buttons"><button class="button primary" data-action="staff-export-packet" ${ctx.dateBlocked?'disabled':''}>Download authorization checklist / letter template</button><button class="button secondary" data-action="staff-patient-script" ${ctx.dateBlocked?'disabled':''}>Copy patient explanation</button></div>
  <p class="helper">Packet includes a blank authorization cover sheet, candidate codes, source-specific criteria and labeled placeholders. It is not a completed patient letter and cannot be submitted with patient data in this trial.</p>`}
  </div></section>
  ${addendumPanel(state,asOf)}

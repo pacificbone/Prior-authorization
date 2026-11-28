@@ -189,6 +189,7 @@ function resetStaffPrice({keepClinical=false}={}){
   st.docs={};
   st.lookup={sourceId:null,term:'',busy:false,result:null,error:''};
   if(!ctx.plan||!ctx.service){st.cost=null;return;}
+  if(ctx.dateBlocked){st.cost=null;st.costUnavailable='Select the correct coverage year and planned service date before estimating costs.';return;}
   // The shared hand-off keeps Medigap on Original Medicare (as an unmodeled secondary) and refuses
   // payer/line pairs the estimator cannot model instead of downgrading them to "Other".
   const handoff=costContextForPlan(ctx.plan.payer,ctx.planLine);
@@ -445,8 +446,9 @@ document.addEventListener('click',async event=>{
 
   if(action==='staff-keragon-blueprint'){
     try{
-      const {payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance}=state.staff;
-      const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance});
+      const {payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate,serviceDateSource}=state.staff;
+      const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate,serviceDateSource});
+      if(ctx.dateBlocked)throw Error('Select the correct coverage year for the planned service date.');
       const blueprint=keragonBuildPrompt(ctx,{benefit,requestType});
       navigator.clipboard.writeText(blueprint).then(
         ()=>toast('Synthetic Keragon workflow instructions copied. Paste into Keragon’s builder; all live actions require approval.'),

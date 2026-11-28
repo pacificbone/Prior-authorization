@@ -59,6 +59,8 @@ export const STAFF_SERVICES=Object.freeze([
 ]);
 export const STAFF_YEARS=Object.freeze([2026,2027]);
 export function staffDateMatchesYear(serviceDate,year){return serviceDate===undefined||serviceDate===''||validPolicyDate(serviceDate)&&Number(serviceDate.slice(0,4))===Number(year);}
+// A defaulted date is policy context, not a selected service date.
+export function staffRequestDateBlocked({serviceDate,year,serviceDateSource}={}){return Boolean(serviceDate&&!validPolicyDate(serviceDate)||serviceDateSource!=='default'&&!staffDateMatchesYear(serviceDate,year));}
 const medChecklist=Object.freeze([
  {id:'diagnosis',label:'Diagnosis, indication and treatment goal',help:'Include the appropriate clinical diagnosis, treatment purpose and qualifying severity.'},
  {id:'treatment-history',label:'Previous therapies and response',help:'Record dates/duration, ineffective treatments, contraindications and intolerances with evidence.'},
@@ -208,7 +210,7 @@ function policyScope(plan,benefit) {
  return {payer,line,benefit,planCode,carrier:'',plan:'',adoptionVerified:false,
    potentialFormularyCode:exactFormulary?.code||null};
 }
-export function staffContext({payer='',planId='',year=2026,serviceId='',benefit='Medical',requestType='Initial',gelProductId='',guidance='without-ultrasound',asOf,serviceDate}={}) {
+export function staffContext({payer='',planId='',year=2026,serviceId='',benefit='Medical',requestType='Initial',gelProductId='',guidance='without-ultrasound',asOf,serviceDate,serviceDateSource}={}) {
  if(!STAFF_YEARS.includes(year))throw Error('Choose a supported plan year.');
  if(payer&&!STAFF_PAYERS.some(x=>x.name===payer))throw Error('Unknown insurer.');
  if(!['Medical','Pharmacy'].includes(benefit))throw Error('Select the medical or pharmacy benefit.');
@@ -218,6 +220,8 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
  const service=staffGetService(serviceId);
  if(serviceId&&!service)throw Error('Unknown treatment or medication.');
  const restrictions=[];
+ const dateBlocked=staffRequestDateBlocked({serviceDate,year,serviceDateSource});
+ if(dateBlocked)restrictions.push('Planned service date does not match the selected coverage year or is invalid. Public references are contextual only; choose the correct date and coverage year before preparing a cost or authorization worksheet.');
  if(!payer)restrictions.push('Select the primary insurance company.');
  if(payer&&!plan)restrictions.push('Select the exact plan/product from this insurer before checking authorization rules.');
  if(!service)restrictions.push('Select the medication or procedure.');
@@ -240,6 +244,7 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
    liveSource=PUBLISHED_FORMULARIES.find(x=>x.id===plan.liveSourceId&&x.year===year&&x.payer===plan.payer)||null;
    if(!liveSource)restrictions.push('The indexed machine-readable file for this plan covers '+plan.year+' only; no '+year+' edition is indexed, so use the official source for '+year+'.');
  }
+ if(dateBlocked)liveSource=null;
  let matchedPolicies=[],supplementaryPA=[],formularyEntries=[];
  if(plan&&service?.type==='medication') {
    const scope=policyScope(plan,benefit);
@@ -302,7 +307,7 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
  const possibleCodes=service?.type==='procedure'?
     (orthoProcedures.some(x=>x.id===service.id)?getOrthoProcedureCodes({procedureId:service.id,gelProductId,guidance}):service.codes||[]):[];
  return {
-   plan,service,planLine,planPrecision:precision,liveSource,primaryPolicy,authorizationResources,
+   plan,service,planLine,planPrecision:precision,liveSource,primaryPolicy,authorizationResources,dateBlocked,
    policyConflict:matchedPolicies.length>1,matchedPolicies,supplementaryPA,formularyEntries,
    criteria,sourceLinks:[
      ...(plan?[{name:plan.name,url:plan.sourceUrl,status:plan.status,note:plan.notes}]:[]),
@@ -321,8 +326,8 @@ export function staffAuthorizePacket(input) {
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['payer','planId','year','serviceId','benefit','requestType','setting','gelProductId','guidance','checks','serviceDate','serviceDateSource'].includes(k)))
    throw Error('Only selected plan, service and checklist metadata are allowed. No patient identifiers or clinical notes.');
  const {payer,planId,year,serviceId,benefit='Medical',requestType='Initial',setting='Office',gelProductId='',guidance='without-ultrasound',checks={},serviceDate='',serviceDateSource=''}=input;
- if(!['','entered','default'].includes(serviceDateSource)||!staffDateMatchesYear(serviceDate,year)&&serviceDateSource!=='default'||serviceDate&&!validPolicyDate(serviceDate))throw Error('Select a valid planned service date in the chosen coverage year before exporting.');
- const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate});
+ if(!['','entered','default'].includes(serviceDateSource)||staffRequestDateBlocked({serviceDate,year,serviceDateSource}))throw Error('Select a valid planned service date in the chosen coverage year before exporting.');
+ const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate,serviceDateSource});
  if(!ctx.plan||!ctx.service)throw Error('Select exact payer plan and requested service first.');
  const {plan,service}=ctx;
  if(!checks||typeof checks!=='object'||Array.isArray(checks)||Object.keys(checks).some(id=>!ctx.criteria.some(x=>x.id===id)&&id!=='coverageVerified'))
@@ -366,8 +371,9 @@ export function staffAuthorizePacket(input) {
  ];
  return lines.join('\n')+'\n';
 }
-export function staffPatientScript({payer,planId,year,serviceId,benefit='Medical',cost=null}){
- const ctx=staffContext({payer,planId,year,serviceId,benefit});
+export function staffPatientScript({payer,planId,year,serviceId,benefit='Medical',cost=null,serviceDate,serviceDateSource}){
+ if(staffRequestDateBlocked({serviceDate,year,serviceDateSource}))throw Error('Select the correct coverage year for the planned service date.');
+ const ctx=staffContext({payer,planId,year,serviceId,benefit,serviceDate,serviceDateSource});
  if(!ctx.plan||!ctx.service)throw Error('Choose exact plan and service.');
  const pieces=[
    'We are checking coverage for '+ctx.service.name+' under '+ctx.plan.name+' ('+year+').',

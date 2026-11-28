@@ -70,13 +70,21 @@ try{
  assert.match(await page.locator('#staff-glance .staff-glance-warn').textContent(),/Durolane is listed as non-preferred[\s\S]*Exception path stated/);
  await page.selectOption('#staff-gel','synvisc-one');
  assert.equal(await page.locator('#staff-glance .staff-glance-warn').count(),0);
- // A date in another year than the plan view is flagged; an empty date asks for one.
+ // Entered date edits invalidate checkmarks, and another year blocks packet and cost exports.
+ const selectedCheck=page.locator('[data-staff-check]').first();
+ await selectedCheck.check();
+ assert.equal(await selectedCheck.isChecked(),true);
  await page.fill('#staff-service-date',`${planYear+1}-01-15`);await page.locator('#staff-service-date').dispatchEvent('change');
  assert.equal((await page.locator('.staff-year-note').textContent()).trim(),`The planned service date is in ${planYear+1}; this plan view is for ${planYear}.`);
+ assert.equal(await selectedCheck.isChecked(),false);
+ assert.equal(await page.locator('[data-action="staff-export-packet"]').isDisabled(),true);
+ assert.equal(await page.locator('[data-action="staff-cost-export"]').count(),0);
  await page.fill('#staff-service-date','');await page.locator('#staff-service-date').dispatchEvent('change');
  assert.match(await page.locator('#staff-glance').textContent(),/Enter a planned service date to see payer references\./);
- await page.fill('#staff-service-date',policyDay);await page.locator('#staff-service-date').dispatchEvent('change');
+ const compatibleDay=dayYear===planYear?policyDay:`${planYear}-12-31`;
+ await page.fill('#staff-service-date',compatibleDay);await page.locator('#staff-service-date').dispatchEvent('change');
  assert.equal(await page.locator('.staff-year-note').count(),0);
+ assert.equal(await page.locator('[data-action="staff-export-packet"]').isDisabled(),false);
  // Abbreviation search offers total knee; a nonsense query explains what to type.
  await page.fill('#staff-service-query','TKA');
  assert.equal(await page.locator('#staff-service-select option[value="total-knee"]').count(),1);
