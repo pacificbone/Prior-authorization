@@ -18,7 +18,7 @@ export function financialClearanceWorksheet(){
  'Complete actual information only in approved billing systems.',
  'Verify exact plan, benefit, year, site, provider, service date, authorization and permitted supply route.',
  'Verify HCPCS/NDC, dose, units per package, billable units and documented wastage.',
- 'Obtain dated supplier quote for complete dose, including freight and nonrecoverable waste.',
+ 'Obtain dated supplier quote for complete dose, including freight and nonrecoverable waste. Record supplier, product/NDC, package quantity, dose in matching units, package price, quote date and expiration. Calculate whole packages required; do not assume leftover drug is reusable or billable. Verify fractional billing units separately.',
  'Obtain exact contracted drug and administration allowed amounts for all billable units, including modifiers and payment year. Payer-wide Cuptomize evidence is not a contracted plan rate.',
  'Specialty pharmacy: exclude drug acquisition and drug reimbursement from practice revenue; verify administration billing separately.',
  'Verify patient responsibility and expected collection in Cuptomize; avoid counting patient share twice in total allowed revenue.',
