@@ -1,17 +1,18 @@
 # Hawaiʻi payer / administrator scope
 
-Reviewed November 6, 2026. The app starts with HMSA. Organization selection is distinct from the actual carrier, exact plan, formulary and benefit channel.
+Reviewed November 6, 2026; last updated November 8, 2026 (HST) with the Traditional Medicare (Noridian JE) row. The app starts with HMSA. Organization selection is distinct from the actual carrier, exact plan, formulary and benefit channel.
 
 | Organization | Implemented source-backed content | Still requires verification / integration |
 | --- | --- | --- |
-| HMSA | Separate initial Evenity and denosumab medical-policy criteria, plus an on-demand **November 1, 2026 HMSA QUEST pharmacy machine-readable formulary search** (RxNorm, tier, PA, ST, quantity-limit flags, published HIOS plan ID). Other variant/source links remain available. | Confirm the patient’s actual plan, benefit, drug formulation, pharmacy versus medical handling and current source version; *commercial, Metallic, Select/Choice, Essential, Optimal and MA full pharmacy tiers are not imported*. |
+| HMSA | Separate initial Evenity and denosumab medical-policy criteria, plus an on-demand **November 1, 2026 HMSA QUEST pharmacy machine-readable formulary search** (RxNorm, tier, PA, ST, quantity-limit flags, matched on the published file plan key `22780AA1111111`, which sits in a HIOS-type field but is not a QHP HIOS ID or member identifier). Other variant/source links remain available. | Confirm the patient’s actual plan, benefit, drug formulation, pharmacy versus medical handling and current source version; *commercial, Metallic, Select/Choice, Essential, Optimal and MA full pharmacy tiers are not imported*. |
 | HMAA | Five drug entries from the published OptumRx Premium July–December 2026 list; tier/restriction display; routing distinguishes OptumRx’s formulary role from RxBenefits medication review and HWMG medical-service resources | Confirm employer plan adopts this list; medical-benefit injectables cannot be decided from pharmacy tiers |
 | HMA / Verdegard | Separate administrator profile; underlying carrier and exact employer/group code required for rule imports; official identity/EUTF source links | No universal HMA formulary established. The reviewed EUTF resource is a supplemental plan; obtain the particular group’s primary-plan/PBM documents |
 | MDX Hawaiʻi | Delegated-administrator profile; underlying carrier required; published UHC MA drug PA-list context for selected drugs; Humana transition notice linked | Verify delegated group, service date, plan and current routing. The drug list’s printed effective date is absent, so applicability stays unverified. Obtain actual carrier/plan clinical criteria and pharmacy formulary |
 | UHA | Official drug/medical PA lookup and reviewer-routing resources | No drug-level formulary or clinical policy extract imported yet |
 | UHC | Separate Commercial/Individual Exchange initial Evenity and denosumab clinical-policy extracts | No substitution into Medicare Advantage or Community Plan; member-specific benefits remain unknown |
 | Humana | Official pharmacy PA and medical PA-search links with MDX routing caution | Actual plan, current delegation and drug-specific criteria/formulary |
-| Other selectable organizations | Devoted, AlohaCare, Kaiser, Curative, traditional Medicare and custom organization workflow | Selector availability is not a live integration or a claim that drug records have been loaded |
+| Traditional Medicare (Noridian JE) | Directory-level references to the active Noridian LCDs for total knee (L36575), total hip (L34163) and minimally invasive SI joint arthrodesis (L39810, with L39462 injection criteria), the proposed hyaluronan LCD DL40456 marked not in effect, and a dated negative Medicare Coverage Database search for denosumab, romosozumab and zoledronic acid policies and SAD exclusions. Contractor information for each document lists Hawaiʻi. | Original Medicare performs no prior authorization for these services; the LCDs govern claim review. Confirm the current document version on the MCD. Nothing here applies to Medicare Advantage plans. |
+| Other selectable organizations | Devoted, AlohaCare, Kaiser, Curative and custom organization workflow | Selector availability is not a live integration or a claim that drug records have been loaded |
 
 ## Sources and provenance
 
@@ -25,6 +26,17 @@ Reviewed November 6, 2026. The app starts with HMSA. Organization selection is d
 - [UHA drug and medical PA lookup](https://www.uhahealth.com/providers/online-prior-authorization-pa).
 
 The PDF checksums in `policy-source-checksums.json` identify the public snapshots reviewed. The PDFs themselves are not redistributed. Public sources can change at the same URL; these records are manual extracts, not a background synchronization service.
+
+## HMAA January 2027 formulary (checked 2026-11-22)
+
+HMAA had not posted its January 2027 OptumRx lists on 2026-11-22; its prescription page still linked the July 2026 files, and the January 2026 list was uploaded on 2025-11-14. `npm run sources:watch` (weekly job) reports when new files appear. Until then the catalog extract `HMAA-OPTUMRX-PREMIUM-2026-H2` ends 2026-12-31 and nothing is shown as current for a 2027 service date.
+
+Findings from comparing HMAA's two 2026 lists with Optum Rx's national "Premium Standard Formulary" booklets (three independent row-level comparisons, 102 rows checked on page images):
+
+- **HMAA's list is its own Optum variant, not the national booklet.** PDF title "ORx Premium HPGOO" and back-cover code "P.HPGOO" against "PS" nationally. Front matter, legend, categories and index names match, but each edition differs in 10–14 rows (January 2026: 1,996 rows against 1,997; July 2026: 2,076 against 2,075). Every difference is a brand-versus-generic pair where HMAA keeps the generic at tier 1: Restasis/cyclosporine, Symbicort/Breyna/budesonide-formoterol, Jynarque/tolvaptan, Apriso/mesalamine ER, Onexton/clindamycin-benzoyl peroxide, and (January only) Spiriva HandiHaler/tiotropium. **Do not import the national 2027 booklet as HMAA's list.**
+- **Bone-health, hyaluronate and analgesic rows were identical** between HMAA and the national booklet in both 2026 editions.
+- **National January 2027 booklet, for orientation only** ([booklet](https://business.optum.com/content/dam/noindex-resources/consumers/pdfs/guides/premium-standard-booklet-010127.pdf), SHA-256 `97886ceb598b2fe6c9e756cc146a372b38c067cc0b8f2ef772a70102cccaba85`): unchanged from July 2026 for Prolia and Jubbonti (E, SP), Stoboclo (2; PA; SP; QL), Tymlos (2; PA; SP), alendronate (1; 35/70 mg QL), teriparatide generic pen (1; PA; SP), Durolane, Euflexxa and Gelsyn-3 (2; PA; ++; QL), all other hyaluronates (E), celecoxib (1; QL) and meloxicam tablets (1). New rows: Bildyos (2; PA; SP; QL), Ospomyv (E; SP). Moving to excluded: Naprelan, OxyContin, Hysingla ER, Savella, Horizant. Evenity, zoledronic acid and Enoby are not listed. Optum's news bulletin also reports Jubereq and Osvyrti (denosumab-desu) at Premium tier 2 with PA from 2026-10-01; neither is in the booklet.
+- **Companion documents.** HMAA's January 2026 "Benefit UM Updates" file was byte-identical to Optum's national flyer, so the [national January 2027 flyer](https://business.optum.com/content/dam/noindex-resources/consumers/pdfs/guides/clinical-programs-combined-flyer-010127.pdf) is the likely HMAA file. Optum does not publish the Premium exclusions list nationally.
 
 ## Clinical pathway handling
 
@@ -42,7 +54,7 @@ HMSA updates its online lists quarterly, but no fixed expiration date for this s
 
 ## Wider coverage source directory
 
-See [the statewide source navigator](HAWAII-COVERAGE-NAVIGATOR.md). The application includes source pointers for HMSA Select/Choice, Essential, Optimal, Metallic, FEP and Postal; commercial and QUEST Kaiser; UHC commercial/MA/QUEST; AlohaCare QUEST, dual and wrap products; ʻOhana's 2026 Medicaid list; HMAA, UHA, Curative, Humana, Devoted, Medicare Part D, original Medicare Part B, VA, TRICARE, and employer/delegated programs. Four exact-plan 2026 public drug files are now integrated: HMSA QUEST, UHC QUEST, Kaiser QUEST, and a single Kaiser Hawaiʻi Marketplace Platinum HIOS product. No other Kaiser HMO/PPO plan should be inferred from that individual-product source. The HMAA limited extract remains separate and explicitly partial. Never interpret a directory hit as patient coverage.
+See [the statewide source navigator](HAWAII-COVERAGE-NAVIGATOR.md). The application includes source pointers for HMSA Select/Choice, Essential, Optimal, Metallic, FEP and Postal; commercial and QUEST Kaiser; UHC commercial/MA/QUEST; AlohaCare QUEST, dual and wrap products; ʻOhana's 2026 Medicaid list; HMAA, UHA, Curative, Humana, Devoted, Medicare Part D, original Medicare Part B, VA, TRICARE, and employer/delegated programs. Twelve exact plan/year public drug lookups are now integrated across five published files: HMSA QUEST, UHC QUEST and Kaiser QUEST for 2026, the Kaiser Hawaiʻi Marketplace Platinum HIOS product for 2026, and four Kaiser Standard HIOS plans for each of 2026 and 2027. No other Kaiser HMO/PPO plan should be inferred from that individual-product source. The HMAA limited extract remains separate and explicitly partial. Never interpret a directory hit as patient coverage.
 
 ### Kaiser Hawaiʻi 2026 public drug-list feeds
 
