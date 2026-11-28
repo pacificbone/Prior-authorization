@@ -61,15 +61,15 @@ function templateOverride(state){
  return state.clinicalTemplateId&&template&&derived&&derived.id!==template.id?{template,derived}:null;
 }
 // Reviewed criteria extracts that live in the medication catalog (no PDF fingerprint) for the same selection.
-export function catalogCriteriaExtracts(state){
+export function catalogCriteriaExtracts(state,asOf=policyDay()){
  if(!state.payer||!state.planId||!state.serviceId)return [];
- try{return staffContext({payer:state.payer,planId:state.planId,year:state.year||2026,serviceId:state.serviceId,benefit:state.benefit||'Medical'}).matchedPolicies;}catch{return [];}
+ try{return staffContext({payer:state.payer,planId:state.planId,year:state.year||2026,serviceId:state.serviceId,benefit:state.benefit||'Medical',serviceDate:state.serviceDate,asOf}).matchedPolicies;}catch{return [];}
 }
 export function staffVerificationWorksheet(state,asOf=policyDay()){
  const lines=payerVerificationWorksheet(staffVerificationScope(state),asOf).split('\n');
  const override=templateOverride(state);
  if(override)lines.splice(1,0,'TEMPLATE OVERRIDE: this worksheet is for '+override.template.name+'; the step-2 selection is '+override.derived.name+'.');
- const extracts=override?[]:catalogCriteriaExtracts(state);
+ const extracts=override?[]:catalogCriteriaExtracts(state,asOf);
  if(extracts.length){
   const at=lines.findIndex(l=>l.startsWith('Verification attachments'));
   lines.splice(at<0?lines.length:at,0,...extracts.flatMap(p=>['',`CATALOG CRITERIA EXTRACT (no PDF fingerprint): ${p.title}`,`Policy: ${p.policyNumber||'n/a'}; effective ${p.effective||'n/a'}; reviewed ${p.reviewed}; ${p.locator||''}`,p.url,p.limitations]),'');
@@ -94,13 +94,13 @@ export function renderClinicalAddendumPanel(state,asOf=policyDay()){
  const branches=documentationBranchesFor(refs.map(r=>r.id),scope.requestType,template?.id||'');
  const flagged=refs.filter(s=>reviewBadgeText(s)).length;
  const promptFields=template?addendumDocumentationPrompts(state,asOf).branches.reduce((n,b)=>n+b.fields.length,0):0;
- const extracts=override?[]:catalogCriteriaExtracts(state);
+ const extracts=override?[]:catalogCriteriaExtracts(state,asOf);
  const routes=payerRoutingFor({payer:scope.payer,line:scope.line,category:scope.medication?'medication':'surgery'});
  const submissionFields=submissionRequirementsFor(scope);
  // No unverified reference documents are promoted into authoritative criteria.
  const packet=prepareAuthorizationPacket({templateId:template?.id,policyRequest:{
    payer:scope.payer,planId:scope.planId,line:scope.line,
-   serviceId:state.serviceId,serviceDate:scope.serviceDate,policies:[]
+   serviceId:state.serviceId,productId:scope.productId,benefit:scope.benefit,setting:scope.setting,state:scope.state,serviceDate:scope.serviceDate,policies:[]
  }});
  const groups=[['viscosupplementation','Viscosupplementation (gel brands)'],['bone-health','Bone health medications'],['surgery','Procedures'],['injection','Office injections & biologics'],['product','Cell / implant product authorization'],['diagnostic','Imaging & diagnostics'],['therapy','Therapy & DME']];
  return `<section class="panel staff-stage" id="staff-clinical-addendum"><div class="panel-title-row"><h2 class="section-title"><span class="staff-number">6</span> Blank clinical addendum, payer evidence & supply route</h2></div><div class="panel-content">

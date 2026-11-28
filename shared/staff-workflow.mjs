@@ -11,6 +11,7 @@ import {orthoProcedures,orthoGelProducts,getOrthoActiveCriteria,getOrthoPayerSou
 import {EXTRA_PROCEDURES,EXTRA_DRUGS} from './staff-service-catalog.mjs';
 import {staffAuthResources} from './staff-auth-resources.mjs';
 import {authTemplateForService} from './authorization-template-catalog.mjs';
+import {validPolicyDate} from './plan-adoption.mjs';
 
 const NON_PLANS=new Set(['uha-medical-pa','aloha-wrap','va-cfuses','original-d','other-ma']);
 // Older catalogs key the same organizations differently; the staff selector names are canonical.
@@ -57,6 +58,7 @@ export const STAFF_SERVICES=Object.freeze([
  ...orthoProcedures.map(fromProcedure),...EXTRA_PROCEDURES.map(fromProcedure)
 ]);
 export const STAFF_YEARS=Object.freeze([2026,2027]);
+export function staffDateMatchesYear(serviceDate,year){return serviceDate===undefined||serviceDate===''||validPolicyDate(serviceDate)&&Number(serviceDate.slice(0,4))===Number(year);}
 const medChecklist=Object.freeze([
  {id:'diagnosis',label:'Diagnosis, indication and treatment goal',help:'Include the appropriate clinical diagnosis, treatment purpose and qualifying severity.'},
  {id:'treatment-history',label:'Previous therapies and response',help:'Record dates/duration, ineffective treatments, contraindications and intolerances with evidence.'},
@@ -316,10 +318,11 @@ export function staffContext({payer='',planId='',year=2026,serviceId='',benefit=
  };
 }
 export function staffAuthorizePacket(input) {
- if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['payer','planId','year','serviceId','benefit','requestType','setting','gelProductId','guidance','checks'].includes(k)))
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['payer','planId','year','serviceId','benefit','requestType','setting','gelProductId','guidance','checks','serviceDate','serviceDateSource'].includes(k)))
    throw Error('Only selected plan, service and checklist metadata are allowed. No patient identifiers or clinical notes.');
- const {payer,planId,year,serviceId,benefit='Medical',requestType='Initial',setting='Office',gelProductId='',guidance='without-ultrasound',checks={}}=input;
- const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance});
+ const {payer,planId,year,serviceId,benefit='Medical',requestType='Initial',setting='Office',gelProductId='',guidance='without-ultrasound',checks={},serviceDate='',serviceDateSource=''}=input;
+ if(!['','entered','default'].includes(serviceDateSource)||!staffDateMatchesYear(serviceDate,year)&&serviceDateSource!=='default'||serviceDate&&!validPolicyDate(serviceDate))throw Error('Select a valid planned service date in the chosen coverage year before exporting.');
+ const ctx=staffContext({payer,planId,year,serviceId,benefit,requestType,gelProductId,guidance,serviceDate});
  if(!ctx.plan||!ctx.service)throw Error('Select exact payer plan and requested service first.');
  const {plan,service}=ctx;
  if(!checks||typeof checks!=='object'||Array.isArray(checks)||Object.keys(checks).some(id=>!ctx.criteria.some(x=>x.id===id)&&id!=='coverageVerified'))
@@ -335,6 +338,7 @@ export function staffAuthorizePacket(input) {
    'PLAN IDENTIFICATION: '+ctx.planPrecision.label+(ctx.planPrecision.planId?' / '+ctx.planPrecision.planId:'')+'.',
    'SERVICE: '+service.name+' ('+service.type+')',
    'BENEFIT: '+benefit+' | '+ctx.planLine+' | '+setting+' | '+requestType,
+   'PLANNED SERVICE DATE: '+(!serviceDate?'[DATE NOT SELECTED]':serviceDateSource==='default'?'[DATE NOT SELECTED — policy context used '+serviceDate+']':serviceDate),
    'CANDIDATE CODES: '+(ctx.possibleCodes.length?ctx.possibleCodes.map(x=>x.code+' ('+x.type+')').join(', '):'No verified code — obtain payer/device-specific coding determination'),
    '',
    'SUBJECT: '+(plan.program==='original-medicare'?'Claim documentation worksheet for ':'Request for authorization of ')+service.name,

@@ -8,6 +8,7 @@ const policy={id:'hmsa-verified-test',policyId:'hmsa-test',payer:'HMSA',planId:'
  sourceSha256:'a'.repeat(64),version:'2026-01-01',reviewedBy:'Synthetic reviewer',
  reviewedAt:'2026-11-01',reviewDue:'2026-11-30',criteria:[{id:'indication',label:'Indication'}]};
 const input={payer:'HMSA',planId:'hmsa-quest',line:'QUEST / Medicaid',serviceId:'prolia',
+ productId:policy.productId,benefit:policy.benefit,setting:policy.setting,state:policy.state,
  serviceDate:'2026-11-08',asOf:'2026-11-08',policies:[policy]};
 const adoption={payer:policy.payer,planId:policy.planId,line:policy.line,productId:policy.productId,
  benefit:policy.benefit,setting:policy.setting,state:policy.state,policyId:policy.id,
@@ -26,7 +27,23 @@ test('mismatched policy fingerprint cannot verify criteria',()=>{
 });
 test('synthetic matching adoption still never clears submission',()=>{
  const result=assessPayerAuthorization({...input,adoptions:[adoption],
-  evidence:{indication:{reviewed:true,recordReference:'Test note',finding:'Synthetic example'}}});
+  evidence:{indication:{reviewed:true,meetsCriterion:true,recordReference:'Test note',finding:'Synthetic example'}}});
  assert.equal(result.status,'criteria-documented');
+ assert.equal(result.submissionReady,false);
+});
+
+test('independent request scope must match the adopted policy',()=>{
+ for(const change of [{productId:'bone-evenity'},{benefit:'Pharmacy'},{setting:'ASC'},{state:'CA'},{productId:undefined}]){
+  assert.equal(assessPayerAuthorization({...input,...change,adoptions:[adoption]}).status,'blocked',JSON.stringify(change));
+ }
+});
+test('real payer cannot use fictional registry bypass',()=>{
+ assert.equal(assessPayerAuthorization({...input,allowSyntheticRegistry:true}).status,'blocked');
+});
+test('a negative finding does not meet the criterion',()=>{
+ const result=assessPayerAuthorization({...input,adoptions:[adoption],
+  evidence:{indication:{reviewed:true,recordReference:'Synthetic note',finding:'No qualifying indication',meetsCriterion:false}}});
+ assert.equal(result.status,'documentation-incomplete');
+ assert.equal(result.satisfied.length,0);
  assert.equal(result.submissionReady,false);
 });

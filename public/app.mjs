@@ -457,8 +457,8 @@ document.addEventListener('click',async event=>{
   }
   if(action==='staff-export-packet'){
     try{
-      const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,docs}=state.staff;
-      const text=staffAuthorizePacket({payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,checks:docs});
+      const {payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,docs,serviceDate,serviceDateSource}=state.staff;
+      const text=staffAuthorizePacket({payer,planId,year,serviceId,benefit,requestType,setting,gelProductId,guidance,checks:docs,serviceDate,serviceDateSource});
       download('pbj-synthetic-auth-documentation-'+dateToday()+'.txt',text);
       toast('Authorization documentation template exported. Complete only in approved clinical system.');
     }catch(error){toast(error.message||'Choose a valid plan and service.');}
@@ -567,7 +567,14 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   const target=event.target;
   if(target.id==='staff-clinical-template'){state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
-  if(target.id==='staff-service-date'){state.staff.serviceDate=target.value;state.staff.serviceDateSource=target.value?'entered':'';$('#print-region').textContent='';renderStaff();return;}
+  if(target.id==='staff-service-date'){
+    const st=state.staff,source=target.value?'entered':'';
+    if(st.serviceDate===target.value&&st.serviceDateSource===source)return;
+    st.serviceDate=target.value;st.serviceDateSource=source;
+    // Dates can change policy and payment requirements; cancel prior results and clear checks.
+    state.aiEpoch++;resetStaffPrice();renderStaff();
+    void runStaffFormularyLookup({automatic:true});return;
+  }
   if(target.id==='coverage-program'){state.coverage.program=target.value;renderCoverage();return;}
   if(target.id==='staff-rate-code'){
     state.aiEpoch++;
