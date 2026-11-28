@@ -122,9 +122,13 @@ export const STAFF_AUTH_RESOURCES=Object.freeze([
   url:'https://labor.hawaii.gov/dcd/home/about-division/workers-compensation/',
   role:'check',note:'Claim/carrier acceptance, treating physician authorization and relatedness are required; there is no statewide universal pharmacy formulary.'}
 ]);
-export function staffAuthResources({payer,program,benefit,serviceType}){
+export function staffAuthResources({payer,program,benefit,serviceType,year}){
  if(typeof payer!=='string'||typeof program!=='string'||!['Medical','Pharmacy'].includes(benefit))return [];
- return STAFF_AUTH_RESOURCES.filter(x=>x.payer===payer&&x.benefit===benefit&&x.programs.includes(program)&&(!x.appliesTo||x.appliesTo===serviceType));
+ return STAFF_AUTH_RESOURCES.filter(x=>x.payer===payer&&x.benefit===benefit&&x.programs.includes(program)&&(!x.appliesTo||x.appliesTo===serviceType)).map(x=>{
+  if(year===2027&&x.id==='hmaa-rx')return {...x,name:'HMAA 2027 CVS Caremark pharmacy and prescription PA transition',note:'HMAA announces the new PBM and prescription reviewer effective January 1, 2027 (provider/member directory checked 2026-11-27). Confirm actual group, formulary and submission route; no 2027 drug extract imported.'};
+  if(year===2027&&x.id==='hmaa-medical')return {...x,note:'Verify exact procedure and medical-benefit PA with HMAA or the actual medical reviewer. The 2027 prescription PBM change does not establish medical-benefit drug routing.'};
+  return x;
+ });
 }
 export function validateStaffAuthResources(){
  const ids=new Set();

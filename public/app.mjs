@@ -12,6 +12,8 @@ import {renderCostPage} from './cost-page.mjs';
 import {staffContext,staffPlansForPayer,staffGetService,staffDefaultBenefit,staffServices,staffAuthorizePacket,staffPatientScript,gelProductForQuery} from '/shared/staff-workflow.mjs';
 import {renderStaffPage,staffDefaultYear} from './staff-page.mjs';
 import {renderSourcesPage,sourcesNavBadge} from './sources-page.mjs';
+import {buildPolicyResearchQueue,defaultResearchDate,researchQueueCsv,RESEARCH_TASKS} from '/shared/policy-research-queue.mjs';
+import {renderPolicyResearchPage} from './policy-research-page.mjs';
 import {sourcesDueReport} from '/shared/sources-due.mjs';
 import {policyDay} from '/shared/plan-adoption.mjs';
 import {keragonBuildPrompt} from '/shared/keragon-pa.mjs';
@@ -51,11 +53,11 @@ const options=(values,current)=>values.map(v=>`<option value="${esc(v)}" ${v===c
 const LEGACY=document.querySelector('meta[name="pbj-legacy-tools"]')?.content==='on';
 const LEGACY_PAGES=new Set(['authorization']);
 const LEGACY_ACTIONS=new Set(['sample','authorization','ai','save','save-browser','restore-file','restore-browser','delete-browser']);
-const nav=[['workup','Staff workup','file'],['worklist','PA worklist','check'],['sources','Sources due','clock'],['formulary','Formulary explorer','grid'],['coverage','Hawaiʻi coverage','book'],['procedures','Orthopedic procedures','file'],['costs','Patient costs','pill'],['authorization','Authorization letters','file'],['policies','Policy library','book'],['security','Security & connection','shield']];
+const nav=[['workup','Staff workup','file'],['worklist','PA worklist','check'],['sources','Sources due','clock'],['research','Policy research','book'],['formulary','Formulary explorer','grid'],['coverage','Hawaiʻi coverage','book'],['procedures','Orthopedic procedures','file'],['costs','Patient costs','pill'],['authorization','Authorization letters','file'],['policies','Policy library','book'],['security','Security & connection','shield']];
 const pageAllowed=page=>nav.some(n=>n[0]===page)&&(LEGACY||!LEGACY_PAGES.has(page));
 const ERROR_TOAST='Something went wrong. Reload the page; nothing was sent anywhere.';
 const newStaff=(over={})=>({payer:'',planId:'',year:staffDefaultYear(),serviceId:'',benefit:'Medical',requestType:'Initial',setting:'Office',gelProductId:'',guidance:'without-ultrasound',search:'',docs:{},cost:null,serviceDate:'',serviceDateSource:'',clinicalTemplateId:'',lookup:{sourceId:null,term:'',busy:false,result:null,error:''},...over});
-const state={page:'workup',staff:newStaff(),worklist:createWorklist(),worklistFilter:'all',version:null,costCategory:'arthroplasty',cost:newCostCase(),orthoCategory:'injections',ortho:defaultOrthoCase(),coverage:{program:'all',payer:'all',query:'',drug:''},compareVisible:false,publicLookup:{sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''},scope:{...defaultScope},drugId:'evenity',search:'',case:blankCase(),custom:[],events:[],draft:'',review:{facts:false,scope:false},locked:false,token:'',connection:{configured:false,provider:'none'},aiBusy:false,aiEpoch:0,vaultMode:'save',vaultEnvelope:null};
+const state={page:'workup',staff:newStaff(),worklist:createWorklist(),worklistFilter:'all',research:{year:2027,payer:'all',serviceDate:defaultResearchDate(2027),filter:'high',limit:20},version:null,costCategory:'arthroplasty',cost:newCostCase(),orthoCategory:'injections',ortho:defaultOrthoCase(),coverage:{program:'all',payer:'all',query:'',drug:''},compareVisible:false,publicLookup:{sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''},scope:{...defaultScope},drugId:'evenity',search:'',case:blankCase(),custom:[],events:[],draft:'',review:{facts:false,scope:false},locked:false,token:'',connection:{configured:false,provider:'none'},aiBusy:false,aiEpoch:0,vaultMode:'save',vaultEnvelope:null};
 let toastTimer,idleTimer;
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),6000);}
 // Every app fetch goes through here. Only the Worker's Access-gate replies (marked X-PBJ-Gate) are toasted; a route's
@@ -92,12 +94,15 @@ function render(){
   renderNav();
   if(state.locked){$('#page').innerHTML=LEGACY?`<div class="panel lock-screen">${icon('lock')}<h2>Your session is locked.</h2><p>Working notes, draft text and the connection token have been cleared from the active workspace. The staff workup (insurer, plan, service, entered amounts and checkmarks) is never saved and cannot be restored; the encrypted workspace covers only the legacy authorization case and custom sources. Start a new session and re-enter the selections.</p><div class="local-buttons"><button class="button primary" data-action="new-session">Start new session</button><button class="button secondary" data-action="restore-file">${icon('download')} Restore file</button></div></div>`
     :`<div class="panel lock-screen">${icon('lock')}<h2>Your session is locked.</h2><p>The staff workup (insurer, plan, service, dates, entered amounts and checkmarks) and fictional worklist changes have been cleared from this browser tab. It is never saved and cannot be restored. Start a new session and re-enter the selections.</p><div class="local-buttons"><button class="button primary" data-action="new-session">Start new session</button></div></div>`;return;}
-  ({workup:renderStaff,worklist:renderWorklist,sources:renderSources,formulary:renderExplorer,coverage:renderCoverage,procedures:renderOrthopedics,costs:renderCosts,authorization:renderAuthorization,policies:renderPolicies,security:renderSecurity}[state.page]||renderStaff)();
+  ({workup:renderStaff,worklist:renderWorklist,sources:renderSources,research:renderResearch,formulary:renderExplorer,coverage:renderCoverage,procedures:renderOrthopedics,costs:renderCosts,authorization:renderAuthorization,policies:renderPolicies,security:renderSecurity}[state.page]||renderStaff)();
 }
 // A hidden or unknown page (for example #authorization with legacy tools off) falls back to the staff workup.
 function setPage(page){state.page=pageAllowed(page)?page:'workup';history.replaceState(null,'',`#${state.page}`);render();window.scrollTo({top:0});}
 function renderWorklist(){$('#page').innerHTML=renderAuthorizationWorklist(state.worklist,state.worklistFilter);}
 function renderSources(){$('#page').innerHTML=renderSourcesPage(sourcesDueReport());}
+let researchCache={key:'',queue:null};
+function currentResearch(){const {year,payer,serviceDate}=state.research,asOf=policyDay(),key=[year,payer,serviceDate,asOf].join('|');if(researchCache.key!==key)researchCache={key,queue:buildPolicyResearchQueue({year,payer,serviceDate,asOf})};return researchCache.queue;}
+function renderResearch(){$('#page').innerHTML=renderPolicyResearchPage(currentResearch(),state.research);}
 function drugStatus(drug){
   const f=formularyResult(state.scope,drug.id,state.custom);
   if(f.status!=='unknown')return `Formulary: ${f.status}`;
@@ -297,7 +302,7 @@ async function runAi(){
   finally{state.aiBusy=false;if(state.page==='authorization'&&!state.locked)renderAuthorization();}
 }
 function lockSession(){
-  state.aiEpoch++;state.case=blankCase();state.scope={...defaultScope};state.drugId='evenity';state.custom=[];state.draft='';state.token='';state.events=[];state.review={facts:false,scope:false};state.search='';state.staff=newStaff();state.worklist={syntheticOnly:true,cases:[],nextId:1};state.worklistFilter='all';state.costCategory='arthroplasty';state.cost=newCostCase();state.orthoCategory='injections';state.ortho=defaultOrthoCase();state.coverage={program:'all',payer:'all',query:'',drug:''};state.publicLookup={sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''};state.locked=true;state.vaultEnvelope=null;
+  state.aiEpoch++;state.case=blankCase();state.scope={...defaultScope};state.drugId='evenity';state.custom=[];state.draft='';state.token='';state.events=[];state.review={facts:false,scope:false};state.search='';state.staff=newStaff();state.worklist={syntheticOnly:true,cases:[],nextId:1};state.worklistFilter='all';state.research={year:2027,payer:'all',serviceDate:defaultResearchDate(2027),filter:'high',limit:20};researchCache={key:'',queue:null};state.costCategory='arthroplasty';state.cost=newCostCase();state.orthoCategory='injections';state.ortho=defaultOrthoCase();state.coverage={program:'all',payer:'all',query:'',drug:''};state.publicLookup={sourceId:PUBLISHED_FORMULARIES[0].id,term:'',busy:false,result:null,error:''};state.locked=true;state.vaultEnvelope=null;
   $('#vault-passphrase').value='';$('#vault-confirm').value='';$('#vault-dialog').close();$('#source-dialog')?.close();$('#source-form')?.reset();$('#print-region').textContent='';render();
 }
 function resetIdle(){clearTimeout(idleTimer);if(!state.locked)idleTimer=setTimeout(()=>{lockSession();toast('Session locked after 10 minutes without interaction.');},10*60*1000);}
@@ -401,6 +406,11 @@ document.addEventListener('click',async event=>{
   const remove=event.target.closest('[data-remove-policy]');if(remove){state.custom=state.custom.filter(p=>p.id!==remove.dataset.removePolicy);invalidate();log('Custom public source removed');render();return;}
   const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
   const action=button.dataset.action;
+  if(action==='research-more'||action==='research-export'){
+    if(state.locked||state.page!=='research')return;
+    if(action==='research-more'){state.research.limit+=20;renderResearch();}
+    else download('pbj-public-policy-research-'+state.research.year+'.csv',researchQueueCsv(currentResearch(),state.research.filter),'text/csv;charset=utf-8');return;
+  }
   if(action==='worklist-reset'||action==='worklist-advance'){
     if(state.locked||state.page!=='worklist')return;
     try{state.worklist=action==='worklist-reset'?createWorklist():advanceWorklist(state.worklist,button.dataset.caseId,button.dataset.transition);state.worklistFilter=action==='worklist-reset'?'all':state.worklistFilter;renderWorklist();toast('Fictional worklist updated. No payer action taken.');}catch(error){toast(error.message);}return;
@@ -587,6 +597,11 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
+  if(['research-year','research-date','research-payer','research-filter'].includes(target.id)){
+    if(state.locked||state.page!=='research')return;
+    const r=state.research,prior={...r};
+    try{if(target.id==='research-year'){r.year=Number(target.value);r.serviceDate=defaultResearchDate(r.year);}else if(target.id==='research-date')r.serviceDate=target.value;else if(target.id==='research-payer')r.payer=target.value;else if(target.value==='all'||target.value==='high'||Object.hasOwn(RESEARCH_TASKS,target.value))r.filter=target.value;r.limit=20;renderResearch();}catch(error){state.research=prior;toast(error.message);renderResearch();}return;
+  }
   if(target.dataset.worklistDenial){
     if(state.locked||state.page!=='worklist')return;
     try{state.worklist=classifyWorklistDenial(state.worklist,target.dataset.worklistDenial,target.value);renderWorklist();}catch(error){toast(error.message);}return;
