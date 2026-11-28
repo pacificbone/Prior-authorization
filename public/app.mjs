@@ -196,7 +196,7 @@ function resetStaffPrice({keepClinical=false}={}){
   st.costUnavailable='';
   st.rateCode='';
   st.rateLookup={result:null,error:'',busy:false};
-  st.supplierLookup=null;
+  st.supplierLookup=null;st.aspLookup=null;
   const ctx=staffContext(st);
   st.docs={};
   st.lookup={sourceId:null,term:'',busy:false,result:null,error:''};
@@ -444,6 +444,21 @@ document.addEventListener('click',async event=>{
     return;
   }
   if(action==='coverage'){setPage('coverage');return;}
+  if(action==='staff-load-asp'){
+    if(state.locked||state.page!=='workup')return;
+    const st=state.staff,code=$('#staff-asp-code')?.value,quarter=$('#staff-asp-code')?.dataset.quarter;
+    if(!code||!quarter)return;
+    const lookup={code,quarter,busy:true};st.aspLookup=lookup;renderStaff();
+    try{
+      const response=await appFetch('/api/staff/asp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,quarter}),credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)throw Error('Unavailable');
+      const result=await response.json();
+      if(state.locked||state.staff!==st||st.aspLookup!==lookup)return;
+      if(result.code!==code||result.quarter!==quarter||result.patientQuoteReady!==false||result.applyAutomatically!==false||result.orderingAllowed!==false)throw Error('Invalid evidence');
+      st.aspLookup={code,quarter,result};
+    }catch{if(state.locked||state.staff!==st||st.aspLookup!==lookup)return;st.aspLookup={code,quarter,error:true};}
+    if(state.page==='workup')renderStaff();return;
+  }
   if(action==='staff-load-supplier-quotes'){
     if(state.locked||state.page!=='workup')return;
     const st=state.staff,templateId=$('#staff-supplier-evidence [data-template-id]')?.dataset.templateId;
@@ -628,7 +643,7 @@ document.addEventListener('change',event=>{
     if(state.locked||state.page!=='worklist')return;
     try{if(target.id==='worklist-filter'){if(Object.hasOwn(WORKLIST_FILTERS,target.value))state.worklistFilter=target.value;}else state.worklist=assignWorklistOwner(state.worklist,target.dataset.worklistOwner,target.value);renderWorklist();}catch(error){toast(error.message);}return;
   }
-  if(target.id==='staff-clinical-template'){state.staff.supplierLookup=null;state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
+  if(target.id==='staff-clinical-template'){state.staff.supplierLookup=null;state.staff.aspLookup=null;state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
   if(target.id==='staff-service-date'){
     const st=state.staff,source=target.value?'entered':'';
     if(st.serviceDate===target.value&&st.serviceDateSource===source)return;
