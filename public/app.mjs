@@ -1,3 +1,4 @@
+import {validateAdministrationEvidence} from '/shared/admin-evidence.mjs';
 import {staffClinicalAddendum,staffVerificationWorksheet} from './clinical-addendum-panel.mjs';
 import {drugs,payers,lines,policies,sourceDirectory,defaultScope,coverageProfiles,formularyLists,carrierChoices} from '/shared/catalog.mjs';
 import {samples,blankCase} from '/shared/fixtures.mjs';
@@ -196,7 +197,7 @@ function resetStaffPrice({keepClinical=false}={}){
   st.costUnavailable='';
   st.rateCode='';
   st.rateLookup={result:null,error:'',busy:false};
-  st.supplierLookup=null;st.aspLookup=null;
+  st.supplierLookup=null;st.aspLookup=null;st.adminLookup=null;
   const ctx=staffContext(st);
   st.docs={};
   st.lookup={sourceId:null,term:'',busy:false,result:null,error:''};
@@ -444,6 +445,20 @@ document.addEventListener('click',async event=>{
     return;
   }
   if(action==='coverage'){setPage('coverage');return;}
+  if(action==='staff-load-admin'){
+    if(state.locked||state.page!=='workup')return;
+    const st=state.staff,code=$('#staff-admin-code')?.value,year=Number($('#staff-admin-code')?.dataset.year),qp=$('#staff-admin-qp')?.value==='true';
+    if(!code||!Number.isInteger(year))return;
+    const lookup={code,year,qp,busy:true};st.adminLookup=lookup;renderStaff();
+    try{
+      const response=await appFetch('/api/staff/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,year,qp}),credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)throw Error('Unavailable');
+      const result=validateAdministrationEvidence(await response.json(),{code,year,qp});
+      if(state.locked||state.staff!==st||st.adminLookup!==lookup)return;
+      st.adminLookup={code,year,qp,result};
+    }catch{if(state.locked||state.staff!==st||st.adminLookup!==lookup)return;st.adminLookup={code,year,qp,error:true};}
+    if(state.page==='workup')renderStaff();return;
+  }
   if(action==='staff-load-asp'){
     if(state.locked||state.page!=='workup')return;
     const st=state.staff,code=$('#staff-asp-code')?.value,quarter=$('#staff-asp-code')?.dataset.quarter;
@@ -643,7 +658,12 @@ document.addEventListener('change',event=>{
     if(state.locked||state.page!=='worklist')return;
     try{if(target.id==='worklist-filter'){if(Object.hasOwn(WORKLIST_FILTERS,target.value))state.worklistFilter=target.value;}else state.worklist=assignWorklistOwner(state.worklist,target.dataset.worklistOwner,target.value);renderWorklist();}catch(error){toast(error.message);}return;
   }
-  if(target.id==='staff-clinical-template'){state.staff.supplierLookup=null;state.staff.aspLookup=null;state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
+  if(target.id==='staff-admin-code'||target.id==='staff-admin-qp'){
+    if(state.locked||state.page!=='workup')return;
+    state.staff.adminLookup={code:$('#staff-admin-code')?.value,year:Number($('#staff-admin-code')?.dataset.year),qp:$('#staff-admin-qp')?.value==='true'};
+    renderStaff();return;
+  }
+  if(target.id==='staff-clinical-template'){state.staff.supplierLookup=null;state.staff.aspLookup=null;state.staff.adminLookup=null;state.staff.clinicalTemplateId=target.value;$('#print-region').textContent='';renderStaff();return;}
   if(target.id==='staff-service-date'){
     const st=state.staff,source=target.value?'entered':'';
     if(st.serviceDate===target.value&&st.serviceDateSource===source)return;
