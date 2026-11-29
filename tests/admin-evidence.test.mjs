@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAdminEvidenceBridge} from '../server/admin-evidence.mjs';
+const q={code:'96372',year:2027,qp:false};
+const request=(body=q)=>new Request('https://example.test/api/staff/admin',{method:'POST',headers:{Origin:'https://example.test','Content-Type':'application/json'},body:JSON.stringify(body)});
+const evidence={...q,locality:'HI',setting:'office',allowedPerService:25,source:'synthetic',status:'published-allowance-only',unitsVerified:false,coverageVerified:false,patientQuoteReady:false,applyAutomatically:false,orderingAllowed:false};
+const env=x=>({CUP_PRICE_BRIDGE_TOKEN:'x'.repeat(32),CUP_PRICE_SERVICE:{fetch:async()=>Response.json(x)}});
+const handler=createAdminEvidenceBridge({verify:async()=>({configured:true,verified:true})});
+test('exact Hawaii evidence only',async()=>{const r=await handler(request(),env(evidence));assert.equal(r.status,200);assert.equal((await r.json()).allowedPerService,25);});
+test('reject wrong year, automatic application and extra request fields',async()=>{assert.equal((await handler(request(),env({...evidence,year:2026}))).status,503);assert.equal((await handler(request(),env({...evidence,applyAutomatically:true}))).status,503);assert.equal((await handler(request({...q,extra:1}),env(evidence))).status,400);});
