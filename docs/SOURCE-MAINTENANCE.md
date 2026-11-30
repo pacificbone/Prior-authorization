@@ -64,7 +64,7 @@ npm run sources:watch
 It opens each watched listing page (today: HMAA's prescription plan page) and lists document links that have not been reviewed yet. It downloads and imports nothing.
 
 - **UNCHANGED**: only documents already reviewed are linked.
-- **NEW**: a new document is linked, for example HMAA's January formulary. Read it, update the catalog extract and its dates by hand, then add the new path to `WATCHED_PAGES.known` in `scripts/watch-sources.mjs`.
+- **NEW**: a new document is linked, for example HMAA's 2027 CVS Caremark drug list. Read it, update the catalog extract and its dates by hand, then add the new path to `WATCHED_PAGES.known` in `scripts/watch-sources.mjs`.
 - **UNREACHABLE**: the page did not load, or none of the expected links are on it (the page layout may have changed). Open it in a browser.
 
 Exit status: 1 if anything is NEW, 2 if nothing is new but a page was UNREACHABLE, otherwise 0.

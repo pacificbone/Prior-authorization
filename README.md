@@ -142,7 +142,7 @@ npm run matrix:check   # coverage matrix documents match the registries
 npm run lint           # ESLint, zero warnings expected
 npm run sources:due    # payer references and formulary files by review date (offline)
 npm run sources:check  # re-download fingerprinted payer PDFs and compare digests (network; never rewrites the register)
-npm run sources:watch  # look for payer documents not yet reviewed (HMAA formulary editions; network)
+npm run sources:watch  # look for payer documents not yet reviewed (HMAA prescription documents; network)
 ```
 
 The test suite must not depend on today's date: CI also runs it with the clock shifted (`FAKE_NOW=<iso> node --import ./tests/support/shift-clock.mjs --test tests/*.test.mjs`) and runs the browser suite with the page clock fixed about 45 and 400 days ahead (`PBJ_FAKE_NOW`). A weekly scheduled job runs `sources:due` and `sources:check` and opens an issue on failure; see [source maintenance](docs/SOURCE-MAINTENANCE.md).

@@ -27,7 +27,15 @@ Reviewed November 6, 2026; last updated November 8, 2026 (HST) with the Traditio
 
 The PDF checksums in `policy-source-checksums.json` identify the public snapshots reviewed. The PDFs themselves are not redistributed. Public sources can change at the same URL; these records are manual extracts, not a background synchronization service.
 
-## HMAA January 2027 formulary (checked 2026-11-22)
+## HMAA January 2027 pharmacy benefit (updated 2026-11-30)
+
+**HMAA is leaving Optum Rx.** Its [prescription plan page](https://www.hmaa.com/healthplans/prescription-plan-info/), updated 2026-11-24, states: "Beginning January 1, 2027: CVS Caremark will replace OptumRx and RxBenefits as our pharmacy benefit manager and precertification reviewer. Affected members will receive new ID cards prior to this date." It links to `https://www.caremarkrxplaninfo.com/hwmg.html`, which was not reachable from the development environment and has not been read. No HMAA 2027 drug list has been imported.
+
+- Do not carry the 2026 OptumRx extract, or anything from Optum's 2027 booklets, into 2027 for HMAA. The comparison below is kept as a record of the 2026 lists only; its "likely January 2027" inferences are **superseded**.
+- Pharmacy prior authorization for HMAA members moves from RxBenefits to CVS Caremark on the same date. Medical-benefit drug routing (HWMG) is a separate check.
+- `npm run sources:watch` now watches every PDF linked from HMAA's page, under any file name.
+
+### Record: comparison of HMAA's 2026 Optum lists (checked 2026-11-22, before the announcement)
 
 HMAA had not posted its January 2027 OptumRx lists on 2026-11-22; its prescription page still linked the July 2026 files, and the January 2026 list was uploaded on 2025-11-14. `npm run sources:watch` (weekly job) reports when new files appear. Until then the catalog extract `HMAA-OPTUMRX-PREMIUM-2026-H2` ends 2026-12-31 and nothing is shown as current for a 2027 service date.
 

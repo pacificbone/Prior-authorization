@@ -1,5 +1,5 @@
-// Watches payer listing pages for documents Coverage Desk has not seen yet (for example HMAA's next
-// OptumRx formulary edition). It only reports: a NEW link means a person must read the document and
+// Watches payer listing pages for documents Coverage Desk has not seen yet (for example HMAA's 2027
+// CVS Caremark drug list). It only reports: a NEW link means a person must read the document and
 // update the catalog extract by hand (docs/SOURCE-MAINTENANCE.md). Nothing is downloaded or imported.
 // Usage: npm run sources:watch  (behind an HTTPS proxy on Node 22.21+: NODE_USE_ENV_PROXY=1 npm run sources:watch)
 // Exit status: 1 any NEW link, 2 none new but a page UNREACHABLE, 0 otherwise.
@@ -8,11 +8,15 @@ import {pathToFileURL} from 'node:url';
 import {pageHrefs,USER_AGENT,TIMEOUT_MS} from './check-sources.mjs';
 // known = document paths already reviewed; pattern = which links on the page count as editions of the document set.
 export const WATCHED_PAGES=Object.freeze([
- {id:'hmaa-optumrx-formulary',payer:'HMAA',title:'HMAA OptumRx formulary, exclusions, UM updates and preventive lists',
-  url:'https://www.hmaa.com/healthplans/prescription-plan-info/',pattern:/\/OptumRx-[^/]*\.pdf$/i,
-  known:['/wp-content/uploads/2026/06/OptumRx-Formulary-List-07-2026.pdf','/wp-content/uploads/2026/06/OptumRx-Formulary-Exclusions-List-07-2026.pdf',
-   '/wp-content/uploads/2026/06/OptumRx-Formulary-Benefit-UM-Updates-07-2026.pdf','/wp-content/uploads/2026/06/OptumRx-HCR-Preventive-Care-Med-07-2026.pdf'],
-  note:'The catalog extract HMAA-OPTUMRX-PREMIUM-2026-H2 ends 2026-12-31. HMAA posts its own Optum variant (not the national Premium Standard booklet); import only from HMAA\'s file.'}
+ // HMAA announced on its page (updated 2026-11-24) that CVS Caremark replaces OptumRx and RxBenefits on 2027-01-01,
+ // so the next drug list will not be an "OptumRx-*" file: every PDF linked from the page is watched.
+ {id:'hmaa-prescription-documents',payer:'HMAA',title:'HMAA prescription plan documents (drug lists, exclusions, riders)',
+  url:'https://www.hmaa.com/healthplans/prescription-plan-info/',pattern:/^\/wp-content\/uploads\/.*\.pdf$/i,
+  known:['/wp-content/uploads/2019/09/opioid-risk-management.pdf','/wp-content/uploads/2026/04/Drug-Manuf-Copay-Assist-Program-Flyer-HMAA-Mbr.pdf',
+   '/wp-content/uploads/2026/06/OptumRx-Formulary-List-07-2026.pdf','/wp-content/uploads/2026/06/OptumRx-Formulary-Exclusions-List-07-2026.pdf',
+   '/wp-content/uploads/2026/06/OptumRx-Formulary-Benefit-UM-Updates-07-2026.pdf','/wp-content/uploads/2026/06/OptumRx-HCR-Preventive-Care-Med-07-2026.pdf',
+   '/wp-content/uploads/2026/11/SOB_Prescription-Drug-Rider_052035CO.pdf','/wp-content/uploads/2026/11/SOB_Prescription-Drug-Rider_122448CO.pdf'],
+  note:'The OptumRx extract HMAA-OPTUMRX-PREMIUM-2026-H2 ends 2026-12-31 and must not be carried into 2027. The 2027 CVS Caremark drug list may be posted here or only on caremarkrxplaninfo.com/hwmg.html (check that page by hand); import only an HMAA-specific document.'}
 ]);
 // Links on the page that match the pattern, same host only, as sorted unique pathnames.
 export function matchingLinks(html,page){

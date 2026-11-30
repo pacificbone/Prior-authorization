@@ -25,9 +25,11 @@ test('an error status, a thrown fetch or a page with no matching links is UNREAC
   assert.equal(r.results[0].status,'UNREACHABLE');assert.equal(r.exitCode,2);
  }
 });
-test('the HMAA watch covers the four July 2026 OptumRx files and matches the next edition by name',()=>{
- const hmaa=WATCHED_PAGES.find(p=>p.id==='hmaa-optumrx-formulary');
- assert.equal(hmaa.known.length,4);assert.ok(hmaa.known.every(p=>hmaa.pattern.test(p)));
- assert.ok(hmaa.pattern.test('/wp-content/uploads/2026/12/OptumRx-Formulary-List-01-2027.pdf'));
- assert.ok(!hmaa.pattern.test('/wp-content/uploads/2026/11/SOB_Prescription-Drug-Rider_052035CO.pdf'));
+test('the HMAA watch covers every PDF now linked and catches a new drug list under any file name',()=>{
+ const hmaa=WATCHED_PAGES.find(p=>p.id==='hmaa-prescription-documents');
+ assert.equal(hmaa.known.length,8);assert.ok(hmaa.known.every(p=>hmaa.pattern.test(p)));
+ const html=hmaa.known.map(p=>`<a href="${p}">x</a>`).join('')+'<a href="https://www.hmaa.com/wp-content/uploads/2026/12/CVS-Caremark-Drug-List-01-2027.pdf">new</a><a href="https://www.caremarkrxplaninfo.com/hwmg.html">other host</a>';
+ const found=matchingLinks(html,hmaa);
+ assert.deepEqual(found.filter(p=>!hmaa.known.includes(p)),['/wp-content/uploads/2026/12/CVS-Caremark-Drug-List-01-2027.pdf']);
+ assert.match(hmaa.note,/CVS Caremark/);
 });
