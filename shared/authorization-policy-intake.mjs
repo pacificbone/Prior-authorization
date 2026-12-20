@@ -2,9 +2,11 @@
 // Do not populate this registry from general payer URLs or public clinical guidance alone.
 import {validPolicyDate,validPublicSource,validSourceDigest,assessPlanAdoption,policyDay} from './plan-adoption.mjs';
 const filled=v=>typeof v==='string'&&v.trim().length>0;
-export function validateAuthorizationPolicyIntake({policy,adoption,asOf=policyDay()}={}){
+// Preflight uses the same provenance checks so direct callers cannot bypass intake.
+export function authorizationPolicyProvenanceErrors(policy,asOf=policyDay()){
  const errors=[];
- if(!policy||typeof policy!=='object')return {valid:false,errors:['Policy record required']};
+ if(!policy||typeof policy!=='object'||Array.isArray(policy))return ['Policy record required'];
+ if(!validPolicyDate(asOf))errors.push('Invalid review as-of date');
  for(const key of ['id','policyId','payer','planId','line','serviceId','productId','benefit','setting','state','version','reviewedBy'])
   if(!filled(policy[key]))errors.push('Missing policy '+key);
  if(!validPublicSource(policy.sourceUrl))errors.push('Invalid authoritative policy URL');
@@ -13,6 +15,10 @@ export function validateAuthorizationPolicyIntake({policy,adoption,asOf=policyDa
   if(!validPolicyDate(policy[key]))errors.push('Invalid policy date '+key);
  if(validPolicyDate(policy.effectiveFrom)&&validPolicyDate(policy.effectiveTo)&&policy.effectiveFrom>policy.effectiveTo)errors.push('Invalid effective interval');
  if(validPolicyDate(policy.reviewedAt)&&validPolicyDate(policy.reviewDue)&&policy.reviewDue<policy.reviewedAt)errors.push('Invalid review interval');
+ if(validPolicyDate(policy.reviewedAt)&&validPolicyDate(policy.reviewDue)){
+  if(policy.reviewedAt>asOf||policy.reviewDue<asOf)errors.push('Policy review is future-dated or expired');
+  if((Date.parse(policy.reviewDue)-Date.parse(policy.reviewedAt))/86400000>90)errors.push('Policy review interval exceeds 90 days');
+ }
  if(!Array.isArray(policy.criteria)||!policy.criteria.length)errors.push('No policy criteria');
  else {
   const ids=new Set();
@@ -23,6 +29,10 @@ export function validateAuthorizationPolicyIntake({policy,adoption,asOf=policyDa
   }
  }
  if(policy.verified!==true)errors.push('Clinical policy review not signed off');
+ return errors;
+}
+export function validateAuthorizationPolicyIntake({policy,adoption,asOf=policyDay()}={}){
+ const errors=authorizationPolicyProvenanceErrors(policy,asOf);
  if(errors.length)return {valid:false,errors};
  const scope={payer:policy.payer,planId:policy.planId,productId:policy.productId,benefit:policy.benefit,
   line:policy.line,setting:policy.setting,state:policy.state,serviceDate:policy.effectiveFrom};

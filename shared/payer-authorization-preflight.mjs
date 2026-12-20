@@ -1,4 +1,5 @@
 import {policyDay,validPublicSource,validSourceDigest,assessPlanAdoption} from './plan-adoption.mjs';
+import {authorizationPolicyProvenanceErrors} from './authorization-policy-intake.mjs';
 // Synthetic-only preflight for plan-specific authorization evidence.
 // Never infer payer requirements from clinical checklist completion.
 const nonempty=x=>typeof x==='string'&&x.trim().length>0;
@@ -8,6 +9,7 @@ export function assessPayerAuthorization({payer,planId,line,serviceId,productId,
  if(![payer,planId,line,serviceId].every(nonempty)||!iso(serviceDate)||!iso(asOf))
   return blocked('Exact carrier, plan, coverage line, service and valid dates required');
  if(!Array.isArray(policies))return blocked('Policy registry is malformed');
+ if(!evidence||typeof evidence!=='object'||Array.isArray(evidence))return blocked('Evidence registry is malformed');
  const synthetic=allowSyntheticRegistry===true&&payer==='Synthetic';
  if(!synthetic&&(![productId,setting,state].every(nonempty)||!['Medical','Pharmacy'].includes(benefit)))
   return blocked('Independent requested product, benefit, setting and state are required');
@@ -22,12 +24,13 @@ export function assessPayerAuthorization({payer,planId,line,serviceId,productId,
    !nonempty(p.policyId)||!nonempty(p.version)||!nonempty(p.reviewedBy)||!iso(p.reviewedAt)||
    !iso(p.reviewDue)||p.reviewedAt>asOf||p.reviewDue<asOf||p.reviewDue<serviceDate||p.reviewDue<p.reviewedAt||(Date.parse(p.reviewDue)-Date.parse(p.reviewedAt))/86400000>90||
    !Array.isArray(p.criteria)||!p.criteria.length||
-   p.criteria.some(c=>!nonempty(c.id)||!nonempty(c.label))||
+   p.criteria.some(c=>!c||typeof c!=='object'||!nonempty(c.id)||!nonempty(c.label))||
    new Set(p.criteria.map(c=>c.id)).size!==p.criteria.length)
   return blocked('Current authoritative policy provenance and criteria must be reviewed');
  // Public references alone are never sufficient for real-payer criteria verification. Only an explicit
  // test-registry option for the fictional Synthetic payer (never passed by the UI) skips the digest and adoption gates.
  if(!synthetic){
+  if(authorizationPolicyProvenanceErrors(p,asOf).length)return blocked('Current authoritative policy provenance, source sections and criteria must be reviewed');
   if(!validSourceDigest(p.sourceSha256)||!nonempty(p.id)||!nonempty(p.productId)||
    !nonempty(p.benefit)||!nonempty(p.setting)||!nonempty(p.state)||
    !Array.isArray(adoptions))return blocked('Verified source digest and exact-plan adoption are required');

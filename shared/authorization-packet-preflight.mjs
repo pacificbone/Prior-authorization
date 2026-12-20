@@ -5,6 +5,9 @@ export function prepareAuthorizationPacket(input={}){
  const {templateId,clinicalValues={},metadata={},policyRequest={}}=input;
  const template=findAuthTemplate(templateId);
  if(!template)return {status:'blocked',ready:false,blockers:['Select a recognized medication or procedure template'],note:null};
+ const synthetic=policyRequest.allowSyntheticRegistry===true&&policyRequest.payer==='Synthetic';
+ if(policyRequest.payer&&!synthetic&&policyRequest.productId!==template.id)
+  return {status:'blocked',ready:false,blockers:['Clinical template must match the requested product or procedure'],note:null};
  const clinical=assessAuthTemplate(templateId,clinicalValues);
  const payer=assessPayerAuthorization(policyRequest);
  const blockers=[];
